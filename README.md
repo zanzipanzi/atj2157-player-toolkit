@@ -3,15 +3,22 @@
 [![tests](https://github.com/zanzipanzi/atj2157-player-toolkit/actions/workflows/tests.yml/badge.svg)](https://github.com/zanzipanzi/atj2157-player-toolkit/actions/workflows/tests.yml)
 
 Reverse-engineering notes and tools for cheap **Actions ATJ2157** "iPod-nano clone" MP3/MP4 players (ARM Cortex-M4F,
-GD25Q32 SPI flash, microSD media). Born from a practical problem: the player could not show Russian text properly
+firmware on SPI NOR or NAND, microSD media). Born from a practical problem: the player could not show Russian text properly
 (letters were drawn in a CJK-width cell) and had no Ukrainian letters; later someone with the same player asked why
 no video would open.
 
 **English** | [Українська](README.uk.md) | [Русский](README.ru.md)
 
-Technical notes: [EN](docs/technical-notes.md) · [UK](docs/technical-notes.uk.md) · [RU](docs/technical-notes.ru.md) ·
-Where to get everything: [EN](docs/where-to-get.md) · [UK](docs/where-to-get.uk.md) · [RU](docs/where-to-get.ru.md) ·
-[Compatibility](docs/compatibility.md) · [Safety](SAFETY.md)
+## Where to read what
+
+| Question | Page |
+|---|---|
+| What was done, when, and what is known? | [Technical notes](docs/technical-notes.md), they start with a [timeline](docs/technical-notes.md#timeline) |
+| How do I repeat it? | [Step-by-step experiments](docs/reproduce.md), including a rehearsal without a player |
+| Where do I get the tools and fonts? | [Where to get everything](docs/where-to-get.md) |
+| Can I break my player? | [Safety](SAFETY.md) |
+| Which players were tested? | [Compatibility](docs/compatibility.md) |
+| What changed, what is still open? | [Changelog](CHANGELOG.md) · [To do](TODO.md) |
 
 ## Quick start: what do you want to do?
 
@@ -26,23 +33,26 @@ flowchart TD
   V1 --> V2["2. make_player_avi.py movie.mp4 out.avi"]
   V2 --> V3["3. Copy it to the player and report the result"]
   A -->|"Understand the flash and firmware"| U1["1. Read the technical notes"]
-  U1 --> U2["2. lfi_tool.py validate and extract on your dump"]
+  U1 --> U2["2. Rehearse on the simulated player"]
+  U2 --> U3["3. Repeat the experiments on your own dump"]
 ```
 
-- **Fonts:** [where to get everything](docs/where-to-get.md), then [technical notes, sections 4-8](docs/technical-notes.md). Read [SAFETY.md](SAFETY.md) first.
+- **Fonts:** read [SAFETY.md](SAFETY.md), then do [experiments 0 to 5](docs/reproduce.md).
 - **Video:** [short answer below](#why-the-video-does-not-open-short-answer), details in [technical notes, section 9](docs/technical-notes.md).
-- **Just curious:** start with the [technical notes](docs/technical-notes.md).
 
 ## What is in here
 
 | Part | What it gives you |
 |---|---|
-| [`docs/technical-notes.md`](docs/technical-notes.md) | ADFU service-mode protocol, memory map, boot ROM, SPI controller, **the flash scrambler** (read bit `0x1000`, write bit `0x2000`, the 512-byte-stream trick), write protection and how to lift it volatilely, LFI firmware format, `NEW_M.FNT` font format, video requirements |
-| [`docs/where-to-get.md`](docs/where-to-get.md) | verified links and commands for every tool and file you need (this repository ships none of them) |
+| [`docs/technical-notes.md`](docs/technical-notes.md) | ADFU service-mode protocol, memory map, boot ROM, SPI controller, **the flash scrambler**, write protection, LFI firmware format, `NEW_M.FNT` font format, video requirements, the second player |
+| [`docs/reproduce.md`](docs/reproduce.md) | every experiment with its commands, expected result and risk |
+| [`docs/where-to-get.md`](docs/where-to-get.md) | links to every tool and file you need (this repository ships none of them) |
 | [`docs/compatibility.md`](docs/compatibility.md) | which players were tested and what worked |
-| [`payload/`](payload) | C payloads that run on the chip (read / status / guarded write) and the shell drivers around them |
+| [`payload/`](payload) | C payloads that run on the chip (read / status / guarded write), the shell drivers around them, and a **simulated player** to rehearse on |
 | [`tools/lfi_tool.py`](tools/lfi_tool.py), [`lfi_replace.py`](tools/lfi_replace.py) | validate / unpack the firmware directory; replace a same-size file and fix the checksums |
 | [`tools/fnt_patch.py`](tools/fnt_patch.py), [`fnt_add_ukr.py`](tools/fnt_add_ukr.py) | narrow Cyrillic glyphs + Ukrainian `Є І Ї Ґ` in `NEW_M.FNT` without changing the file size |
+| [`tools/spi_scrambler.py`](tools/spi_scrambler.py) | scramble or descramble a flash image offline, or compare the model with your own dumps |
+| [`tools/font_transplant.py`](tools/font_transplant.py) | the same Cyrillic fix for players that use the plain `UNICODE.FON` format |
 | [`tools/make_donor_from_unifont.py`](tools/make_donor_from_unifont.py) | builds the donor font for the two tools above from free GNU Unifont, so no vendor font is needed |
 | [`tools/make_player_avi.py`](tools/make_player_avi.py) | convert any video into the exact AVI (or AMV) layout the player's video module accepts |
 | [`tools/mmm_vp_walker_emu.py`](tools/mmm_vp_walker_emu.py) | run the player's **own** AVI/AMV header parser under the Unicorn CPU emulator on your file |
@@ -96,6 +106,7 @@ pipx install "atj2157-player-toolkit[emulator] @ git+https://github.com/zanzipan
 | `atj2157-donor-from-unifont` | `tools/make_donor_from_unifont.py` |
 | `atj2157-make-avi` | `tools/make_player_avi.py` |
 | `atj2157-vp-check` | `tools/mmm_vp_walker_emu.py` |
+| `atj2157-spi-scrambler` | `tools/spi_scrambler.py` (after v0.3.0) |
 
 The package is not published on PyPI. The chip programs in `payload/` are not part of it (they need a C cross-compiler): use the prebuilt read-only ones attached to each release.
 
@@ -106,14 +117,17 @@ Python 3.10+; for the chip-side parts a Linux host with `arm-none-eabi-gcc` and 
 
 ## Tested on, and limits
 
-One unit: ATJ2157, GD25Q32, firmware version string `1.101.56`, 1.8"-class screen. Everything marked
-**(unverified)** in the notes was not confirmed on hardware. Other units with the same chip may differ. Please read
-[SAFETY.md](SAFETY.md) before running any write.
+Two players with the ATJ2157, see [compatibility](docs/compatibility.md):
+
+1. A generic player with GD25Q32 SPI NOR, firmware `1.101.56`, 1.8"-class screen. Everything here was developed on it.
+2. A RUIZU with NAND. It was only **read**. The write tools do not fit it, and **writing to it is not safe**: no hardware key for
+   service mode was found.
+
+Everything marked **(unverified)** was not confirmed on hardware. Other units with the same chip may differ.
 
 ## Reports from real players are welcome
 
-Most of this was verified on one unit, and the video converter has not been tried on a real player yet. If you have an ATJ2157 (or
-similar) player, please [send a hardware test report](https://github.com/zanzipanzi/atj2157-player-toolkit/issues/new?template=hardware-report.yml): failures are as useful as successes. See
+Most of this was verified on one unit. If you have an ATJ2157 (or similar) player, please [send a hardware test report](https://github.com/zanzipanzi/atj2157-player-toolkit/issues/new?template=hardware-report.yml): failures are as useful as successes. See
 [CONTRIBUTING.md](CONTRIBUTING.md) (never attach firmware or dumps).
 
 ## License

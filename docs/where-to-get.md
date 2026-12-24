@@ -2,7 +2,8 @@
 
 This repository contains **no firmware, no vendor code and no fonts**. Everything below is either free software you
 install yourself, or something you take from **your own player**. Other languages: [Українська](where-to-get.uk.md),
-[Русский](where-to-get.ru.md). Read [SAFETY.md](../SAFETY.md) before you write anything to a player.
+[Русский](where-to-get.ru.md). This page only lists the sources. The steps are in
+[reproduce.md](reproduce.md).
 
 | You need | For | Where it comes from |
 |---|---|---|
@@ -11,7 +12,7 @@ install yourself, or something you take from **your own player**. Other language
 | `actions_dump` + `adfus.bin` | talking to the chip over USB | https://github.com/ilyakurdyukov/actions_flash (build it yourself, see below) |
 | `arm-none-eabi-gcc` | building `payload/` | `apt install gcc-arm-none-eabi` or https://developer.arm.com/downloads/-/arm-gnu-toolchain-downloads |
 | a Linux host with USB | everything that touches the chip | `actions_dump` is a Linux tool (libusb): https://libusb.info/ |
-| your firmware dump | `lfi_tool.py`, font patches | you read it from **your** player (below) |
+| your firmware dump | `lfi_tool.py`, font patches | you read it from **your** player: [reproduce.md, experiment 2](reproduce.md#2-read-the-whole-flash) |
 | a donor font | Cyrillic / Ukrainian font patch | build a free one from GNU Unifont (recommended), or see the options below |
 | `MMM_VP.AL` | only the optional emulator check | extracted from **your** firmware dump (below) |
 
@@ -27,23 +28,10 @@ cd payload_arm && make NAME=adfus         # builds adfus.bin for the ATJ2157 (ne
 `0x118000` (see the project's README). Run `actions_dump` from this checkout; the shell drivers in
 [`payload/host/`](../payload/host) expect it in the current directory.
 
-## 2. Your own firmware dump
+For a player with NAND the version matters: a build from commit `0a7d9cf` ran `dump_nand` but never opened the output file. Commit
+`aad4d7c` works.
 
-1. Put the player into ADFU mode (hardware key, see [technical notes, section 1](technical-notes.md)) and check the chip with
-   `adfu_info`.
-2. Build the payloads (`make -C payload`), copy `payload/*.bin` and `payload/host/*.sh` into your `actions_flash`
-   checkout (the scripts call `./actions_dump` and load `spiread.bin` from the current directory), start `adfus` and read the
-   flash twice, raw and descrambled. The script only **reads** ([technical notes, section 4](technical-notes.md)):
-
-   ```
-   sudo ./actions_dump chip 2157 simple_switch 0x118000 adfus.bin
-   SIZE=4194304 F68=0 OUT=dump_raw.bin   ./dump_spi.sh      # as stored on the flash
-   SIZE=4194304 F68=1 OUT=dump_plain.bin ./dump_spi.sh      # descrambled by the controller
-   ```
-3. Check the descrambled image: `python tools/lfi_tool.py validate dump_plain.bin` must report every checksum `OK`.
-4. Keep both dumps. They are your backup and your rollback source. **Never publish them.**
-
-## 3. A donor font (only for the Cyrillic / Ukrainian patch)
+## 2. A donor font
 
 The patch tools copy Cyrillic glyphs from a "donor" font file (65536 records of 33 bytes, the Actions `UNICODE.FON`
 layout). Three ways to get one, best first:
@@ -55,8 +43,6 @@ Cyrillic block including `Є І Ї Ґ`.
 ```
 curl -LO https://ftp.gnu.org/gnu/unifont/unifont-18.0.01/unifont_all-18.0.01.hex.gz   # newer versions: https://ftp.gnu.org/gnu/unifont/
 python tools/make_donor_from_unifont.py unifont_all-18.0.01.hex.gz donor.FON --preview preview.png
-python tools/fnt_patch.py   NEW_M.FNT      donor.FON NEW_M_ru.FNT      # narrow Russian letters
-python tools/fnt_add_ukr.py NEW_M_ru.FNT   donor.FON NEW_M_uk.FNT      # add Є І Ї Ґ
 ```
 
 The letters are 8x16 and a bit wider and rounder than the original Actions font; the default makes them proportional (blank
@@ -77,21 +63,17 @@ or prefer option (a). Verify the download with `sha256sum UNICODE.FON`.
 downloads its official update and verifies it by hash, in https://github.com/TheWirelessPhoenix/a02-os (see its
 `docs/FLASH-INSTALL.md`).
 
-## 4. `MMM_VP.AL` (optional)
+Then patch the font as in [reproduce.md, experiment 3](reproduce.md#3-check-the-scrambler-and-build-the-new-font). The font on the tested player
+was made with donor (b). The Unifont donor passes every check of the tools, but nobody has tried it on a player yet **(unverified)**.
 
-Only `tools/mmm_vp_walker_emu.py` (and the extra check inside `make_player_avi.py`) needs the player's video module. Take it from
-**your** dump and point the tool at it:
+## 3. `MMM_VP.AL` (optional)
 
-```
-python tools/lfi_tool.py extract dump_plain.bin out/
-export MMM_VP_AL=out/MMM_VP.AL        # Windows PowerShell: $env:MMM_VP_AL = "out\MMM_VP.AL"
-pip install -r requirements.txt       # installs unicorn (the CPU emulator) and pytest
-python tools/make_player_avi.py movie.mp4 for_player.avi
-```
+Only `tools/mmm_vp_walker_emu.py` (and the extra check inside `make_player_avi.py`) needs the player's video module. Take it from **your**
+dump with `lfi_tool.py extract` and set `MMM_VP_AL` to its path, see
+[reproduce.md, experiment 6](reproduce.md#6-convert-a-video). In Windows PowerShell: `$env:MMM_VP_AL = "fw\MMM_VP.AL"`. Without it
+the converter still works and says that the firmware-parser check was skipped.
 
-Without it the converter still works and says that the firmware-parser check was skipped.
-
-## 5. Related projects worth knowing
+## 4. Related projects worth knowing
 
 - [actions_flash](https://github.com/ilyakurdyukov/actions_flash): `actions_dump`, the ADFU command set, `fwhelper` for LFI images.
 - [a02-os](https://github.com/TheWirelessPhoenix/a02-os) (MIT): an open replacement OS for the AGPTEK A02 (ATJ2157) with documented flash

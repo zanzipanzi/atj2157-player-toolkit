@@ -6,17 +6,22 @@ This repository contains tools that **write to the firmware flash of a media pla
 unusable. Use it on a device you own, and only after you have:
 
 1. **Found the hardware key that enters ADFU service mode and confirmed it works** (on the tested unit: hold the centre
-   button while plugging USB with the slider OFF). Without a way back in, a bad write may be unrecoverable.
+   button while plugging USB with the slider OFF). Without a way back in, a bad write may be unrecoverable. If no key works, **do
+   not write at all**: the software command that enters ADFU needs working firmware. That is the case for the RUIZU we tested.
 2. **Made and verified a full backup of the flash** (raw and descrambled) and stored it away from the repository.
-3. **Checked the chip** with `adfu_info`. Loading code meant for another chip can hang the unit.
+3. **Checked the chip** with `adfu_info`, and the SHA-256 of its boot ROM ([reproduce.md, experiment 1](docs/reproduce.md#1-identify-the-chip)).
+   Code meant for another chip or ROM can hang the unit.
 4. **Tested the write path on an erased, unused sector** before touching real data. A write to a protected area is silently
-   ignored by the chip, so a test that merely "reads back the same value" proves nothing; use an independent signal such
-   as the busy-poll counters.
+   ignored by the chip, so a test that merely "reads back the same value" proves nothing; use an independent signal: the
+   erase poll counter `erase_loops` must be greater than 0, and the sector must read back as written.
 5. Used the **dry run** first and typed the confirmation for every sector.
 
 Things to know:
 
-- The rollback path writes the original raw bytes back. It has been proven only on a free sector, **never on the real
+- We tried the ADFU key only with working firmware. It is not known whether the ROM or the boot record in flash checks it, so the key
+  may not help after a damaged boot record **(unverified)**. The scripts never write the boot record.
+- Rehearse the whole procedure on the [simulated player](docs/reproduce.md#0-rehearsal-without-a-player) first.
+- The rollback path writes the original raw bytes back. Roll back **every** sector that was changed, not only the last one. It has been proven only on a free sector, **never on the real
   sectors** of the tested unit.
 - A program that hangs in service mode can leave the player dead for days until the battery runs flat.
 - The sector whitelist and the file offsets in this repository belong to **one firmware version** (`1.101.56`). Other
@@ -31,17 +36,22 @@ Things to know:
 
 1. **Знайшли апаратну кнопку входу в сервісний режим ADFU і переконалися, що вона працює** (на перевіреному екземплярі:
    затиснути центральну кнопку й підключити USB при вимикачі в положенні OFF). Без шляху назад невдалий запис може
-   виявитися незворотним.
+   виявитися незворотним. Якщо жодна кнопка не працює, **не пишіть зовсім**: програмна команда входу в ADFU потребує живої прошивки.
+   Саме так із перевіреним RUIZU.
 2. **Зробили й перевірили повну копію флешки** (сиру та розшифровану) і зберігаєте її окремо від репозиторію.
-3. **Перевірили чип** командою `adfu_info`. Код для іншого чипа може «повісити» пристрій.
+3. **Перевірили чип** командою `adfu_info` і SHA-256 його завантажувального ПЗП ([reproduce.uk.md, дослід 1](docs/reproduce.uk.md#1-упізнати-чип)).
+   Код для іншого чипа або ПЗП може «повісити» пристрій.
 4. **Перевірили запис на стертому, невикористаному секторі**, перш ніж торкатися справжніх даних. Запис в захищену
-   область чип мовчки ігнорує, тому перевірка «прочитали те саме» нічого не доводить; потрібна незалежна ознака,
-   наприклад лічильники очікування готовності.
+   область чип мовчки ігнорує, тому перевірка «прочитали те саме» нічого не доводить; потрібна незалежна ознака:
+   лічильник стирання `erase_loops` має бути більшим за 0, а сектор має читатися таким, як записано.
 5. Спершу зробили **сухий прогін** і вводили підтвердження для кожного сектора.
 
 Що важливо знати:
 
-- Відкат записує вихідні сирі байти назад. Перевірений лише на вільному секторі, **на справжніх секторах не запускався
+- Кнопку ADFU ми пробували лише з робочою прошивкою. Невідомо, хто її перевіряє, ПЗП чи завантажувальний запис на флешці, тому за
+  пошкодженого завантажувального запису вона може не допомогти **(unverified)**. Скрипти ніколи не пишуть завантажувальний запис.
+- Спершу прорепетируйте все на [симуляторі плеєра](docs/reproduce.uk.md#0-репетиція-без-плеєра).
+- Відкат записує вихідні сирі байти назад. Відкочуйте **кожен** змінений сектор, а не лише останній. Перевірений лише на вільному секторі, **на справжніх секторах не запускався
   жодного разу**.
 - Програма, що зависла в сервісному режимі, може залишити плеєр «мертвим» на дні, поки не розрядиться батарея.
 - Білий список секторів і зміщення файлів стосуються **однієї версії прошивки** (`1.101.56`). В інших версіях усе
@@ -56,17 +66,22 @@ Things to know:
 
 1. **Нашли аппаратную кнопку входа в сервисный режим ADFU и убедились, что она работает** (на проверенном экземпляре:
    зажать центральную кнопку и подключить USB при выключателе в положении OFF). Без пути назад неудачная запись может
-   оказаться необратимой.
+   оказаться необратимой. Если ни одна кнопка не работает, **не пишите вообще**: программная команда входа в ADFU требует живой
+   прошивки. Именно так с проверенным RUIZU.
 2. **Сделали и проверили полную копию флешки** (сырую и расшифрованную) и храните её отдельно от репозитория.
-3. **Проверили чип** командой `adfu_info`. Код для другого чипа может «повесить» устройство.
+3. **Проверили чип** командой `adfu_info` и SHA-256 его загрузочного ПЗУ ([reproduce.ru.md, опыт 1](docs/reproduce.ru.md#1-опознать-чип)).
+   Код для другого чипа или ПЗУ может «повесить» устройство.
 4. **Проверили запись на стёртом, неиспользуемом секторе**, прежде чем трогать настоящие данные. Запись в защищённую
    область чип молча игнорирует, поэтому проверка «прочитали то же самое» ничего не доказывает; нужен независимый
-   признак, например счётчики ожидания готовности.
+   признак: счётчик стирания `erase_loops` должен быть больше 0, а сектор должен читаться таким, каким записан.
 5. Сначала сделали **сухой прогон** и вводили подтверждение для каждого сектора.
 
 Что важно знать:
 
-- Откат записывает исходные сырые байты обратно. Проверен только на свободном секторе, **на настоящих секторах не
+- Кнопку ADFU мы пробовали только с рабочей прошивкой. Неизвестно, кто её проверяет, ПЗУ или загрузочная запись на флешке, поэтому при
+  испорченной загрузочной записи она может не помочь **(unverified)**. Скрипты никогда не пишут загрузочную запись.
+- Сначала прорепетируйте всё на [симуляторе плеера](docs/reproduce.ru.md#0-репетиция-без-плеера).
+- Откат записывает исходные сырые байты обратно. Откатывайте **каждый** изменённый сектор, а не только последний. Проверен только на свободном секторе, **на настоящих секторах не
   запускался ни разу**.
 - Программа, зависшая в сервисном режиме, может оставить плеер «мёртвым» на дни, пока не разрядится батарея.
 - Белый список секторов и смещения файлов относятся к **одной версии прошивки** (`1.101.56`). В других версиях всё

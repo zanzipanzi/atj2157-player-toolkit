@@ -17,7 +17,8 @@ Legend / Умовні позначки / Обозначения: ✅ works on a 
 
 | Player / Плеєр / Плеер | Chip / Чип | Flash / Флешка | Firmware / Прошивка | Font / Шрифт (RU, UK) | Video / Відео / Видео | Flash read/write / Читання, запис / Чтение, запись | Source / Джерело / Источник |
 |---|---|---|---|---|---|---|---|
-| Generic "iPod nano" clone, 1.8" screen, microSD, no model name (USB `10d6:1101`) | ATJ2157 | GD25Q32, 4 MiB | `1.101.56` | ✅ both | ❔ converter passes the firmware's own parser (emulated), not tried on the player | ✅ read, guarded write of 4 sectors | maintainer |
+| Generic "iPod nano" clone, 1.8" screen, microSD, no model name (USB `10d6:1101`) | ATJ2157 | GD25Q32, 4 MiB | `1.101.56` | ✅ both, with the A02 donor font | ❔ converter passes the firmware's own parser (emulated), not tried on the player | ✅ read, guarded write of 4 sectors; rollback never needed | maintainer |
+| RUIZU, NAND version | ATJ2157, same boot ROM | no SPI NOR; NAND Micron 4 GiB, id `2C 68 04 4A A9` | not read | ❔ | ❔ | ✅ boot records read. ❌ **Do not write**: no hardware ADFU key found / **Не пишіть**: апаратну кнопку ADFU не знайдено / **Не пишите**: аппаратная кнопка ADFU не найдена | maintainer |
 | AGPTEK A02 | ATJ2157 | documented elsewhere | documented elsewhere | ❔ | ❔ | ❔ | [a02-os](https://github.com/TheWirelessPhoenix/a02-os) documents the chip and its ADFU flash procedure; not tested with these tools |
 
 To add your player: open a **Hardware test report** and say which of the columns you tested.
