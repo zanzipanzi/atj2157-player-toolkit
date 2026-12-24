@@ -23,7 +23,7 @@ Kyiv time. The section with the details is in the last column.
 | 17:50 | 1 | narrow Russian letters, 2 sectors | the player shows normal Russian text | 7 |
 | 18:17 | 1 | Ukrainian letters, 4 sectors | full read-back: 0 differences below `0x3E0000` | 7 |
 | evening | 1 | video module disassembled and emulated | why ordinary AVI files are refused; converter written | 9 |
-| 8 Oct, 00:11 | - | toolkit published, v0.1.0. v0.2.0 and v0.3.0 the same day | | [changelog](../CHANGELOG.md) |
+| 8 Oct, 00:11 | - | release v0.1.0 published on GitHub. v0.2.0 and v0.3.0 the same day | | [changelog](../CHANGELOG.md) |
 | 24 Dec, 04:59 | 2 | RUIZU: chip and ROM read | same chip, byte-identical ROM, NAND instead of SPI NOR | 10 |
 | 05:04 to 05:30 | 2 | search for the hardware ADFU key | not found, so **no writes to this player** | 10 |
 | 05:51 to 06:18 | 1 | scrambler recovered offline from the October dumps | exact model of 32 state bits | 4 |
@@ -336,7 +336,7 @@ Read on 24 December 2026, **read only**. Nothing was written to it.
 | SPI NOR | none: `spiid` reports "absent" on all three pin banks |
 | NAND | id `2C 68 04 4A A9`: Micron, 32 Gbit = 4 GiB, pages of 4096 bytes, 256 pages per block. The exact part is unknown |
 | First boot record (MBREC) | 1024 bytes, byte 2 = `0x5A`, checksum correct, **plaintext** |
-| Second boot record (BREC) | 87552 bytes, copies in blocks 3 and 4. The first 64 KiB were read: **plaintext**, 0 fingerprints of the scrambler |
+| Second boot record (BREC) | copies in blocks 3 and 4. The header has two sizes: `brec_sec` = 90 sectors (46080 bytes, checksum correct) and `brec2_sec` = 171 sectors (87552 bytes). Whether the second one is a separate part or the total is unknown **(unverified)**. Only the first 64 KiB were read: **plaintext**, 0 fingerprints of the scrambler |
 | Firmware (LFI) | not read. BREC contains the strings `check lfi start`, `restore mir_lfi`, `decrypt fail!` |
 | Hardware ADFU key | **not found**: 13 connections with different buttons, all ended in normal mode. ADFU was entered only by the software command |
 
