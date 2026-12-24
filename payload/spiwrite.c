@@ -10,13 +10,15 @@
  *   [3] scramble     (0/1 -> CFG_F68 / CTL 0x1000, as spiread's F68)
  *   [4] dry_run      (1 = do everything EXCEPT send 0x06/0x20/0x02)
  *   [5] allow_any    (0x414C4C57 overrides the sector whitelist)
+ *   [6] unprotect    (0x554E5052 'UNPR' = volatile-unprotect a whitelisted sector)
  * SRC  @0x121000 : 4096 bytes of PLAINTEXT data (host fills via write_mem).
  *   0x121000..0x121FFF is above ARGS(0x120000) + result(0x120010) + status
  *   DATA(0x120100), below the 0x124000 area and well clear of adfus
  *   (0x118000-0x11BFFF) and the code image (0x11e000-0x11FFFF).
  *
- * Whitelist: only {0x11000, 0xEE000} (the two font-fix sectors) are allowed,
- * unless ARGS[5]==0x414C4C57. This protects MBREC/BREC/LFI head.
+ * Whitelist: only {0x11000, 0xE9000, 0xEA000, 0xEE000} (the LFI head/dir sector
+ * and the three NEW_M.FNT index/glyph sectors) are allowed, unless
+ * ARGS[5]==0x414C4C57. This protects MBREC/BREC and the rest of the LFI.
  *
  * Sequence (per spec): WREN(0x06) -> sector erase(0x20)+addr -> bounded WIP poll
  * -> for each 256-B NOR page: WREN -> page program(0x02)+addr+data -> bounded
@@ -30,9 +32,13 @@
  * NOT proven from vendor code). See write_analysis.md - validate empirically
  * with a single 512-B block + immediate raw restore before trusting it.
  *
- * NO status-register write (0x01/0x31) is issued: we do NOT clear block-protect
- * bits. If SR1 BP bits are set, erase/program will be rejected by the chip and
- * reported (error 3/4); we never touch WRSR (the vendor dump showed BP=0).
+ * Block-protect: when ARGS[6]==0x554E5052 ('UNPR') and the sector is whitelisted,
+ * a VOLATILE status-register write (0x50 then 0x01 <SR1> <SR2>, never WREN) clears
+ * SR1 BP/TB/SEC and SR2 CMP for the write, then restores the original SR1/SR2
+ * before returning; the non-volatile bits are untouched, so protection also returns
+ * on the next power cycle (errors 5/6 flag a failed unprotect or restore). Without
+ * 'UNPR', WRSR is never issued and set SR1 BP bits make the chip reject
+ * erase/program (error 3/4).
  */
 #include "spi_cmd.h"
 
