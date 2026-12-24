@@ -13,7 +13,8 @@ Open questions and work, most useful first. Each item says what would settle it.
 - [ ] **Rollback on real sectors.** Never done. Needs a player that may be lost.
 - [ ] **Scrambler of another unit.** Look for `91 42 17 dc 0c 9f 1c 09` in a raw dump. A hit means the same constants in every chip.
 - [ ] **Font built from Unifont.** The tools accept it, nobody has looked at it on a screen.
-- [ ] **Ukrainian text in full.** Small letters `є і ї ґ`, file names, and the apostrophe `ʼ` (U+02BC), which the font does not have.
+- [ ] **Ukrainian text in full.** Capital and small `Є І Ї Ґ` were seen on the screen. Still to check: the rest of the test text (end of the
+  alphabet, quotes), file names, and the apostrophe `ʼ` (U+02BC), which the font does not have.
 - [ ] **Volatile unprotect while WEL is set.** After ADFU entry `SR1` is `0x0A`. Send `0x04` before `0x50`, or prove that it is not needed.
 - [ ] **One flipped bit on the free sector.** Write two blocks that differ in one bit and compare the change with the model.
 

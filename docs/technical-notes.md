@@ -284,6 +284,9 @@ The second row counts from the original firmware. The Ukrainian stage changes 11
 between the two groups of code points. After flashing, a full 4 MiB read-back (raw and descrambled) had 0 differences from the target below
 `0x3E0000`. Above it the player had rewritten its own settings.
 
+Seen on the screen on 7 October (photos, not in this repository): 9 characters per line before the fix and up to 19 after it, and the words
+"їжак, ґанок, євген, іван, україна" drawn correctly. Only page 1 of 4 of the test text was checked.
+
 Limits: the Ukrainian apostrophe `ʼ` (U+02BC) is not in the font, the dash, the ellipsis and `№` still take 14 px. A font built from Unifont
 passes the same checks, but nobody has tried it on a player yet **(unverified)**.
 
