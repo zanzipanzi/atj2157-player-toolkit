@@ -103,8 +103,20 @@ strings. Facts that characterise the scrambler:
   depend on the address.
 - The first keystream word of a block takes only 8 values across the dump, but a single XOR pad does not decode
   the image: it depends on the data. A GF(2)-affine fit of the plaintext word from the current and the previous 8 or
-  16 ciphertext words was inconsistent for all 32 bits. We did **not** try richer models, and we never reproduced
-  the algorithm offline.
+  16 ciphertext words was inconsistent for all 32 bits. That first conclusion ("simple linear models do not fit")
+  was too strong, see the next point.
+- **Recovered later (December 2026), offline, from the same unit's dumps:** the scrambler *is* linear. Per 512-byte
+  block, over GF(2), `raw = M * plain + c`. Before and after the font fixes the unit left three full dumps, plaintext
+  and raw. A fit with no window (every raw byte may depend on every earlier plaintext byte of the block) was
+  consistent on 5505 distinct blocks, and it predicted the 19 blocks changed by the fixes byte for byte. The earlier
+  fit failed only because of its window: one plaintext byte influences the key to the end of its block, so no
+  8- or 16-word window can describe even a linear machine.
+- One equivalent form of the circuit, the sparsest found and not necessarily its physical wiring (verified on one
+  unit only): a 32-bit Fibonacci shift register, shift left, feedback `parity(state & 0x82608EDB)` (its
+  characteristic polynomial is the reciprocal of CRC-32 `0x04C11DB7`), reset to `0x172EA07A` at every 512-byte
+  block. Per byte: 8 key bits are parity taps of the register, `raw = plain ^ key`, then the register absorbs **one**
+  bit, the parity of plaintext bits 2..5. [`tools/spi_scrambler.py`](../tools/spi_scrambler.py) implements it. On the
+  tested unit it reproduced all three 4 MiB dumps in both directions. Other units: (unverified).
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/chart_models.dark.png">
@@ -113,7 +125,7 @@ strings. Facts that characterise the scrambler:
 <sub>Models of the scrambler that did not fit the data. A bar is the share of conflicts (same context, different key byte); after it: distinct contexts / samples. The bottom three rows look good only because with long contexts almost every sample is unique, so a conflict has nowhere to occur: they prove nothing. i = byte index, K = key stream, C = ciphertext.</sub>
 </p>
 
-- So always go through the hardware:
+- The flashing scripts still go through the hardware (it needs no model and no assumptions about other units):
   - **Read:** set the CTL descramble bit `0x1000` (the ROM does this from `ROM_CFG+0x68`, `CTL` mask `0xF000`).
   - **Write:** set the CTL scramble bit `0x2000` around the data bytes of the program command only.
     The scrambler restarts at every command and treats one **512-byte block as one stream**, but a program command
