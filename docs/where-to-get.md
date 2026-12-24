@@ -81,5 +81,18 @@ the converter still works and says that the firmware-parser check was skipped.
 - [Rockbox `atjboottool`](https://github.com/Rockbox/rockbox/tree/master/utils/atj2137/atjboottool): decrypts `UPGRADE.HEX` /
   `.FWU` update files of ATJ213x/ATJ2127 players.
 
+## 5. A player for the experiments
+
+There is no confirmed shop link. The two listings below, seen on 24 December 2026, show a case that looks like player 1 (the
+generic one with SPI NOR). **(unverified)**: no player from them has been tested here.
+
+- [AliExpress 1005012350927884](https://www.aliexpress.com/item/1005012350927884.html), store NVPONE. Variants are named "no Card"
+  and "32G Card", so the memory in the name is a card.
+- [AliExpress 1005013109464931](https://www.aliexpress.com/item/1005013109464931.html), another seller, the same case in the photo.
+
+The listings do not name the chip and do not say whether there is internal memory. The same case can hold another chip, so start
+with [reproduce.md, experiment 1](reproduce.md#1-identify-the-chip): it writes nothing to flash. Before any write, go through
+[SAFETY.md](../SAFETY.md). Players that were really tested are listed in [compatibility.md](compatibility.md).
+
 Never upload firmware, dumps or fonts taken from a device to this repository or to an issue. Hashes, offsets and short hex
 excerpts are enough to describe a finding.
