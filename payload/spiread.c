@@ -3,12 +3,15 @@
  *
  * Runs after adfus.bin via adfus CMD_ADFU_EXEC at 0x11e000.
  *
- * The host writes an 8/12-byte argument block to ARGS=0x120000 BEFORE each
- * exec (using actions_dump write_mem), then execs this payload, then reads the
- * data back with read_mem from DATA=0x120100:
+ * The host writes a 20-byte argument block to ARGS=0x120000 BEFORE each exec
+ * (actions_dump write_mem), then execs this payload, then reads the data back
+ * with read_mem2 from DATA=0x120100. RESULT (0x120010) overlaps ARGS[4..5], so
+ * the block must be written again before every exec:
  *     ARGS[0] = byte offset into flash       (u32)
  *     ARGS[1] = length in bytes, <= 0x4000   (u32, rounded down to 512)
  *     ARGS[2] = pin bank 0..2                (u32; use the one spiid validated)
+ *     ARGS[3] = 1: descramble, 0: raw bytes  (u32, CFG_F68 -> CTL 0x1000)
+ *     ARGS[4] = CFG_F6C -> CTL 0x200         (u32, always 0 in our runs)
  *
  * It reads by CALLING the ROM boot read routine func_2224 (0x0B fast read,
  * 24-bit address, DMA ch1, bounded completion wait) one 512-byte sector at a

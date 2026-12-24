@@ -247,8 +247,13 @@ def emulate(path: Path) -> list[str]:
 
 
 def parse_size(text: str) -> tuple[int, int]:
-    width, _, height = text.lower().partition('x')
-    return int(width), int(height)
+    try:
+        width, height = (int(part) for part in text.lower().split('x'))
+    except ValueError:
+        raise argparse.ArgumentTypeError('expected WIDTHxHEIGHT, for example 160x128') from None
+    if width < 2 or height < 2 or width % 2 or height % 2:
+        raise argparse.ArgumentTypeError('width and height must be even numbers')
+    return width, height
 
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:

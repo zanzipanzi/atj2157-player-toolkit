@@ -11,7 +11,7 @@
  *   [5] SR1 (0x05)  [6] SR2 (0x35)  [7] SR3 (0x15)
  *   [8] end marker 'DEND' 0x444e4544
  *
- * Only opcodes transmitted: 0x9F, 0x05, 0x35, 0x15 (all read-only).
+ * Only opcodes transmitted: 0xAB (wake), 0x9F, 0x05, 0x35, 0x15. None changes the flash.
  */
 #include "spi_cmd.h"
 

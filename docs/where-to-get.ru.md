@@ -2,7 +2,8 @@
 
 В этом репозитории **нет прошивок, кода производителя и шрифтов**. Всё ниже - либо свободное ПО, которое вы ставите сами,
 либо то, что вы берёте со **своего плеера**. Другие языки: [English](where-to-get.md), [Українська](where-to-get.uk.md).
-Прочитайте [SAFETY.md](../SAFETY.md), прежде чем что-то записывать в плеер.
+Здесь перечислены только источники. Сами шаги - в
+[reproduce.ru.md](reproduce.ru.md).
 
 | Что нужно | Для чего | Откуда |
 |---|---|---|
@@ -11,7 +12,7 @@
 | `actions_dump` + `adfus.bin` | связь с чипом по USB | https://github.com/ilyakurdyukov/actions_flash (собираете сами, см. ниже) |
 | `arm-none-eabi-gcc` | сборка `payload/` | `apt install gcc-arm-none-eabi` или https://developer.arm.com/downloads/-/arm-gnu-toolchain-downloads |
 | Linux с USB | всё, что трогает чип | `actions_dump` - инструмент для Linux (libusb): https://libusb.info/ |
-| ваш дамп прошивки | `lfi_tool.py`, правка шрифта | вы читаете его со **своего** плеера (ниже) |
+| ваш дамп прошивки | `lfi_tool.py`, правка шрифта | вы читаете его со **своего** плеера: [reproduce.ru.md, опыт 2](reproduce.ru.md#2-прочитать-всю-флешку) |
 | донорский шрифт | правка кириллицы и украинского | собрать свободный из GNU Unifont (рекомендуется) или другие варианты ниже |
 | `MMM_VP.AL` | только необязательная проверка эмулятором | достаётся из **вашего** дампа прошивки (ниже) |
 
@@ -27,23 +28,10 @@ cd payload_arm && make NAME=adfus         # собирает adfus.bin для AT
 `0x118000` (см. README проекта). Запускайте `actions_dump` из этого каталога: shell-скрипты из
 [`payload/host/`](../payload/host) ожидают его в текущей папке.
 
-## 2. Ваш собственный дамп прошивки
+Для плеера с NAND важна версия: сборка из коммита `0a7d9cf` выполняла `dump_nand`, но не открывала выходной файл. Коммит `aad4d7c`
+работает.
 
-1. Переведите плеер в режим ADFU (аппаратная кнопка, см. [технические заметки, раздел 1](technical-notes.ru.md)) и проверьте чип
-   командой `adfu_info`.
-2. Соберите payload (`make -C payload`), скопируйте `payload/*.bin` и `payload/host/*.sh` в свой `actions_flash`
-   (скрипты вызывают `./actions_dump` и загружают `spiread.bin` из текущего каталога), запустите `adfus` и прочитайте
-   флешку дважды: сырой и расшифрованной. Скрипт только **читает** ([технические заметки, раздел 4](technical-notes.ru.md)):
-
-   ```
-   sudo ./actions_dump chip 2157 simple_switch 0x118000 adfus.bin
-   SIZE=4194304 F68=0 OUT=dump_raw.bin   ./dump_spi.sh      # как лежит на флешке
-   SIZE=4194304 F68=1 OUT=dump_plain.bin ./dump_spi.sh      # расшифрованная контроллером
-   ```
-3. Проверьте расшифрованный образ: `python tools/lfi_tool.py validate dump_plain.bin` должен показать `OK` для каждой суммы.
-4. Сохраните оба дампа. Это ваша резервная копия и источник для отката. **Никогда не публикуйте их.**
-
-## 3. Донорский шрифт (только для правки кириллицы и украинского)
+## 2. Донорский шрифт
 
 Инструменты правки копируют кириллические глифы из файла-«донора» (65536 записей по 33 байта, раскладка `UNICODE.FON` от
 Actions). Три способа его достать, от лучшего:
@@ -55,8 +43,6 @@ Unifont - свободное ПО (SIL Open Font License 1.1 или GPL 2+ с и
 ```
 curl -LO https://ftp.gnu.org/gnu/unifont/unifont-18.0.01/unifont_all-18.0.01.hex.gz   # новые версии: https://ftp.gnu.org/gnu/unifont/
 python tools/make_donor_from_unifont.py unifont_all-18.0.01.hex.gz donor.FON --preview preview.png
-python tools/fnt_patch.py   NEW_M.FNT      donor.FON NEW_M_ru.FNT      # узкие русские буквы
-python tools/fnt_add_ukr.py NEW_M_ru.FNT   donor.FON NEW_M_uk.FNT      # добавить Є І Ї Ґ
 ```
 
 Буквы 8x16, чуть шире и круглее оригинального шрифта Actions; по умолчанию их делают пропорциональными (пустые столбцы
@@ -77,21 +63,18 @@ https://github.com/malos17713/US212A_ATJ2127/tree/master/case/fwpkg/font (сам
 скачивают его официальное обновление и проверяют по хешу, в https://github.com/TheWirelessPhoenix/a02-os (см. его
 `docs/FLASH-INSTALL.md`).
 
-## 4. `MMM_VP.AL` (необязательно)
+Затем исправьте шрифт, как описано в [reproduce.ru.md, опыт 3](reproduce.ru.md#3-проверить-шифратор-и-собрать-новый-шрифт). Шрифт на
+проверенном плеере сделан из донора (б). Донор из Unifont проходит все проверки инструментов, но на плеере его ещё никто не пробовал
+**(unverified)**.
 
-Видеомодуль плеера нужен только `tools/mmm_vp_walker_emu.py` (и дополнительной проверке внутри `make_player_avi.py`). Возьмите его
-из **своего** дампа и укажите инструменту:
+## 3. `MMM_VP.AL` (необязательно)
 
-```
-python tools/lfi_tool.py extract dump_plain.bin out/
-export MMM_VP_AL=out/MMM_VP.AL        # Windows PowerShell: $env:MMM_VP_AL = "out\MMM_VP.AL"
-pip install -r requirements.txt       # ставит unicorn (эмулятор процессора) и pytest
-python tools/make_player_avi.py фильм.mp4 для_плеера.avi
-```
+Видеомодуль плеера нужен только `tools/mmm_vp_walker_emu.py` (и дополнительной проверке внутри `make_player_avi.py`). Извлеките его из
+**своего** дампа командой `lfi_tool.py extract` и укажите путь в переменной `MMM_VP_AL`, см.
+[reproduce.ru.md, опыт 6](reproduce.ru.md#6-сконвертировать-видео). В Windows PowerShell: `$env:MMM_VP_AL = "fw\MMM_VP.AL"`. Без него
+конвертер всё равно работает и сообщает, что проверка разбором из прошивки пропущена.
 
-Без него конвертер всё равно работает и сообщает, что проверка разбором из прошивки пропущена.
-
-## 5. Связанные проекты, о которых стоит знать
+## 4. Связанные проекты, о которых стоит знать
 
 - [actions_flash](https://github.com/ilyakurdyukov/actions_flash): `actions_dump`, набор команд ADFU, `fwhelper` для образов LFI.
 - [a02-os](https://github.com/TheWirelessPhoenix/a02-os) (MIT): открытая ОС-замена для AGPTEK A02 (ATJ2157) с описанными

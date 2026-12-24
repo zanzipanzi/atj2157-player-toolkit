@@ -1,5 +1,8 @@
-"""Unit tests for make_player_avi: layout arithmetic and JPEG re-tagging (no ffmpeg needed)."""
+"""Unit tests for make_player_avi: layout arithmetic and JPEG re-tagging."""
+import argparse
+import shutil
 import struct
+import subprocess
 
 import pytest
 
@@ -84,3 +87,24 @@ def test_verify_accepts_built_file_and_rejects_foreign_layout(tmp_path):
 
 def test_parse_size():
     assert m.parse_size('160x128') == (160, 128)
+
+
+@pytest.mark.parametrize('text', ['160', '160x', 'x128', '161x128', '160x0', 'axb'])
+def test_parse_size_refuses_nonsense(text):
+    with pytest.raises(argparse.ArgumentTypeError):
+        m.parse_size(text)
+
+
+@pytest.mark.skipif(shutil.which('ffmpeg') is None, reason='needs ffmpeg')
+@pytest.mark.parametrize('options, name', [([], 'a.avi'), (['--stereo'], 's.avi'), (['--no-audio'], 'n.avi'),
+                                           (['--format', 'amv', '--size', '160x112'], 'b.amv')])
+def test_real_conversion(tmp_path, options, name):
+    clip, out = tmp_path / 'clip.mp4', tmp_path / name
+    subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc=s=320x180:r=25:d=2', '-f', 'lavfi', '-i',
+                    'sine=440:d=2', '-c:v', 'mpeg4', '-c:a', 'aac', str(clip)], check=True)
+    assert m.main([str(clip), str(out), *options]) == 0
+    data = out.read_bytes()
+    assert data[8:12] == (b'AMV ' if name.endswith('amv') else b'AVI ')
+    if name.endswith('avi'):
+        assert data[336:338] == b'\xff\xd8' and data[342:346] == b'AVI1'
+    subprocess.run(['ffmpeg', '-v', 'error', '-i', str(out), '-f', 'null', '-'], check=True)

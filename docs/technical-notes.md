@@ -1,11 +1,34 @@
 # Technical notes: Actions ATJ2157 "nano clone" players
 
-Everything here was measured on **one** unit (generic MP3/MP4 player, Actions **ATJ2157**, ARM Cortex-M4F,
-firmware on a **GD25Q32** 4 MiB SPI NOR, microSD for media, firmware version string `1.101.56`). Other
-units with the same chip are likely similar, but nothing below is guaranteed for them. Statements marked
-**(unverified)** come from reading code or documentation and were not confirmed on hardware.
+Measured on two players with the same chip, Actions **ATJ2157** (ARM Cortex-M4F). Sections 1 to 9 describe **player 1**: a
+generic MP3/MP4 player with a **GD25Q32** 4 MiB SPI NOR for the firmware, microSD for media, firmware version string `1.101.56`.
+Section 10 describes **player 2**, a RUIZU X02 with NAND. Other units with the same chip are probably similar, but nothing below
+is guaranteed for them. **(unverified)** marks what comes from reading code or documentation and was not confirmed on hardware.
 
-Other languages: [Українська](technical-notes.uk.md), [Русский](technical-notes.ru.md). The charts contain only numbers and addresses; their legends are given as text under each picture. Where to get the tools and files you need: [where-to-get.md](where-to-get.md).
+To repeat the measurements, follow [reproduce.md](reproduce.md). Other languages: [Українська](technical-notes.uk.md),
+[Русский](technical-notes.ru.md). The charts contain only numbers and addresses, their legends are given as text under each
+picture. Links to every tool and file: [where-to-get.md](where-to-get.md).
+
+## Timeline
+
+Kyiv time. The section with the details is in the last column.
+
+| When | Player | What was done | Result | Section |
+|---|---|---|---|---|
+| 7 Oct 2026, 14:49 | 1 | asked the chip in ADFU mode | ATJ2157, not the chip that the label suggested | 1 |
+| 15:39 | 1 | boot ROM and RAM read | 64 KiB of ROM disassembled, flash routines found | 2, 3 |
+| 16:06 to 16:32 | 1 | flash read raw, then with controller bit `0x1000` | raw data is scrambled; the controller descrambles it | 4 |
+| from 16:58 | 1 | write tests | the first "success" was false (protected sector); on a free sector the 512-byte trick gave 0 differences | 4, 5 |
+| before 17:50 | 1 | search for the hardware ADFU key | centre button + USB. Found before the first firmware write, but after the free-sector tests | 1 |
+| 17:50 | 1 | narrow Russian letters, 2 sectors | the player shows normal Russian text | 7 |
+| 18:17 | 1 | Ukrainian letters, 4 sectors | full read-back: 0 differences below `0x3E0000` | 7 |
+| evening | 1 | video module disassembled and emulated | why ordinary AVI files are refused; converter written | 9 |
+| 8 Oct, 00:11 | - | release v0.1.0 published on GitHub. v0.2.0 and v0.3.0 the same day | | [changelog](../CHANGELOG.md) |
+| 24 Dec, 04:59 | 2 | RUIZU X02: chip and ROM read | same chip, byte-identical ROM, NAND instead of SPI NOR | 10 |
+| 05:04 to 05:30 | 2 | search for the hardware ADFU key | not found, so **no writes to this player** | 10 |
+| 05:51 to 06:18 | 1 | scrambler recovered offline from the October dumps | exact model of 32 state bits | 4 |
+| 06:00 to 06:02 | 2 | boot records read from NAND | they are not scrambled | 10 |
+| 24 Dec, day | - | documentation and code checked against the records | scripts fixed, simulator added | [changelog](../CHANGELOG.md) |
 
 ## 1. Identify the device
 
@@ -22,7 +45,8 @@ wrong chip for this unit, so check before you load any code.
 `adfu_reboot` (vendor CDB `0xCC`, then `0xCB 0x21`) works from normal mode too. Leaving ADFU: unplug, slider
 OFF/ON, hold centre+MENU if needed; a software `reset` from ADFU returned to ADFU. A program that hangs in
 service mode can leave the player dead until the battery runs flat, so find the hardware entry key **before**
-you run anything that writes.
+you run anything that writes. **(unverified)** We do not know whether the ROM or the boot record in flash checks the key. The key was
+only tried with working firmware, so it may not help after a damaged boot record.
 
 ## 2. ADFU protocol and memory map
 
@@ -46,7 +70,7 @@ Addresses used by the payloads in [`payload/`](../payload):
 |---|---|---|
 | adfus (server stub) | `0x118000` | loaded with SWITCH; do **not** SWITCH a running adfus again |
 | payload code | `0x11E000` | entry returns a pointer to `{address, size}` of the result |
-| ARGS | `0x120000` | input words for the payload |
+| ARGS | `0x120000` | input words for the payload, up to 7. RESULT overlaps words 4 and 5, so write all of ARGS before **every** run |
 | RESULT | `0x120010` | `{pointer, size}` |
 | DATA | `0x120100` .. `0x124100` | output buffer (16 KiB) |
 | SRC | `0x121000` | data to be written (overlaps DATA; the write payload only uses the first 56 bytes of DATA) |
@@ -79,7 +103,11 @@ can read it. SRAM is `0x100000`..`0x137FFF` (224 KiB). The vector table starts w
   (`ROM_CFG+0x68 = 1`), then off, and accepts a block whose byte 2 is `0xA5` (or `0x5A`) and whose checksum is right (MBREC).
   A live SRAM image at `0x101000` was byte-identical to the descrambled flash sector 0.
 - **(unverified)** A word read from `0xC0020000` selects between NAND, SPI and card branches; the NAND branch
-  was only skimmed (the NAND id read back as zeros, which is why we concluded there is no NAND).
+  was only skimmed. The ROM writes `0x004B4559` to `+0x0C` and reads the word back from `+0x18`; bits 2 to 4 seem to mean "USB
+  fallback", "early USB" and "skip NAND". It looks like fuse data.
+- The NAND id of player 1 reads as zeros, so it has no NAND. Player 2 has the same ROM, byte for byte, and starts from NAND.
+- SHA-256 of the 64 KiB: `e0bbf3b2a7e8154430c594dc7440925ed82b2c1b93c08232a5675b8d29a52590`. The payloads call ROM functions at
+  these addresses. Check the hash before you run them.
 
 ## 4. SPI flash and the scrambler
 
@@ -87,6 +115,8 @@ SPI controller at `0xC00A0000`: CTL `+0x00`, STAT `+0x04`, TXD `+0x08`, RXD `+0x
 GD25-family opcodes work: `0x9F` JEDEC id (`C8 40 16`), `0xAB` wake, `0x0B` fast read, `0x05/0x35/0x15` status
 registers 1-3, `0x06` write enable, `0x20` 4 KiB erase, `0x02` page program (wraps at 256 bytes), `0x50` volatile
 write-enable, `0x01` write status.
+
+**The flash content is scrambled by the controller.** A raw dump has an entropy of ~7.91 bits per byte and no readable strings.
 
 <p align="center">
 <picture>
@@ -96,27 +126,33 @@ write-enable, `0x01` write status.
 <sub>Entropy of the flash in 16 KiB blocks. 1 (red): as stored on the flash, it looks like noise (about 8 bit/B); 2 (blue): after the controller's descrambler.</sub>
 </p>
 
-**The flash content is scrambled by the controller.** A raw dump has entropy ~7.91 bits/byte and no readable
-strings. Facts that characterise the scrambler:
+### The scrambler
 
-- 1492 sectors whose plaintext is all zero produce **one** identical raw sector: it is deterministic and does not
-  depend on the address.
-- The first keystream word of a block takes only 8 values across the dump, but a single XOR pad does not decode
-  the image: it depends on the data. A GF(2)-affine fit of the plaintext word from the current and the previous 8 or
-  16 ciphertext words was inconsistent for all 32 bits. That first conclusion ("simple linear models do not fit")
-  was too strong, see the next point.
-- **Recovered later (December 2026), offline, from the same unit's dumps:** the scrambler *is* linear. Per 512-byte
-  block, over GF(2), `raw = M * plain + c`. Before and after the font fixes the unit left three full dumps, plaintext
-  and raw. A fit with no window (every raw byte may depend on every earlier plaintext byte of the block) was
-  consistent on 5505 distinct blocks, and it predicted the 19 blocks changed by the fixes byte for byte. The earlier
-  fit failed only because of its window: one plaintext byte influences the key to the end of its block, so no
-  8- or 16-word window can describe even a linear machine.
-- One equivalent form of the circuit, the sparsest found and not necessarily its physical wiring (verified on one
-  unit only): a 32-bit Fibonacci shift register, shift left, feedback `parity(state & 0x82608EDB)` (its
-  characteristic polynomial is the reciprocal of CRC-32 `0x04C11DB7`), reset to `0x172EA07A` at every 512-byte
-  block. Per byte: 8 key bits are parity taps of the register, `raw = plain ^ key`, then the register absorbs **one**
-  bit, the parity of plaintext bits 2..5. [`tools/spi_scrambler.py`](../tools/spi_scrambler.py) implements it. On the
-  tested unit it reproduced all three 4 MiB dumps in both directions. Other units: (unverified).
+It works on blocks of 512 bytes and restarts at every block. It does not depend on the address. One block is an affine map over
+GF(2): `raw = M * plain + c`. An equivalent circuit, the sparsest one found, is a 32-bit Fibonacci shift register:
+
+- start of every block: `state = 0x172EA07A`;
+- for every byte: 8 key bits are parities of fixed register bits (42 taps in total), `raw = plain ^ key`;
+- then the register shifts left, the new bit is `parity(state & 0x82608EDB)`, and **one** bit of data, the parity of plaintext bits
+  2..5, is added into register bit 1.
+
+The mask is the CRC-32 polynomial without its lowest bit: `0x82608EDB = 0x104C11DB7 >> 1`. The data enters the register, so one
+changed plaintext byte can change every later raw byte of its block: a flip of one of bits 2..5 in the first byte changes 1996 raw
+bits, a flip of bits 0, 1, 6 or 7 only itself. [`tools/spi_scrambler.py`](../tools/spi_scrambler.py) implements the model.
+It is an equivalent form, not necessarily the physical wiring.
+
+| Claim | Evidence |
+|---|---|
+| the model reproduces the flash of player 1 | recorded: 8192 of 8192 blocks in all three 4 MiB dumps, in both directions |
+| it is linear and has no hidden dependence | recorded: 5505 distinct blocks, rank 4097 of 4097, 0 contradictions; the 19 blocks changed by the font fixes were predicted byte for byte; with shuffled data the fit fails in all 4096 bits |
+| constants, tap count, effect of one bit, polynomial of each key bit | repeatable without dumps: `tools/tests/test_spi_scrambler.py` |
+| other units use the same constants | **(unverified)**. A block of zeros must start with `91 42 17 dc 0c 9f 1c 09` |
+
+**How it was found.** In October we saw that all 1492 sectors of zeros have one and the same raw form, and that the first key word
+of a block takes only 8 values. A linear fit with the previous 8 or 16 ciphertext words failed, and we wrongly concluded that
+simple linear models do not work. In December the same dumps were fitted again without a window, and the fit was exact. The
+window was the mistake: one byte influences the key to the end of its block. The chart shows the rejected October models.
+
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/chart_models.dark.png">
@@ -125,23 +161,31 @@ strings. Facts that characterise the scrambler:
 <sub>Models of the scrambler that did not fit the data. A bar is the share of conflicts (same context, different key byte); after it: distinct contexts / samples. The bottom three rows look good only because with long contexts almost every sample is unique, so a conflict has nowhere to occur: they prove nothing. i = byte index, K = key stream, C = ciphertext.</sub>
 </p>
 
-- The flashing scripts still go through the hardware (it needs no model and no assumptions about other units):
-  - **Read:** set the CTL descramble bit `0x1000` (the ROM does this from `ROM_CFG+0x68`, `CTL` mask `0xF000`).
-  - **Write:** set the CTL scramble bit `0x2000` around the data bytes of the program command only.
-    The scrambler restarts at every command and treats one **512-byte block as one stream**, but a program command
-    takes at most 256 bytes. The working trick: send page A (first 256 bytes) normally, then send page B as a
-    **512-byte transfer addressed at page B** (A's bytes then B's bytes). The chip's 256-byte page buffer wraps and
-    keeps the last 256 bytes, and the scrambler state at that point is the correct continuation.
-  - Test on a free sector first: writing known plaintext and reading it back descrambled gave 0 differences, and the
-    raw bytes equalled the factory raw bytes. Setting only `0x1000` while writing does nothing useful (`0x1000` is the
-    read bit).
+### Reading and writing through the controller
+
+The scripts use the hardware scrambler. It needs no model and no assumptions about other units.
+
+- **Read:** set CTL bit `0x1000`. The ROM does this from the word `ROM_CFG+0x68` (CTL mask `0xF000`).
+- **Write:** set CTL bit `0x2000`, only while the data bytes of the program command are sent. Bit `0x1000` does nothing on a write.
+- **The 512-byte trick.** The scrambler restarts at every command and treats 512 bytes as one stream, but a program command writes
+  at most 256 bytes. So page A (the first 256 bytes) is sent normally, and page B is sent as a **512-byte transfer to the address of
+  page B**: first the bytes of A, then the bytes of B. The page buffer of the flash wraps and keeps the last 256 bytes, which were
+  scrambled in the right state.
+
+Three experiments on free sector `0x3E3000` proved this (recorded):
+
+| Write | Result |
+|---|---|
+| CTL `0x1000` | the flash got the plaintext: all 4096 raw bytes equal the input |
+| CTL `0x2000`, two commands of 256 bytes | first half right, 254 to 256 of the 256 bytes of the second half wrong |
+| CTL `0x2000`, second command of 512 bytes | 0 differences, the raw bytes equal the factory raw bytes |
 
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/chart_stream.dark.png">
   <img alt="Why the second page is sent as 512 bytes" src="img/chart_stream.light.png">
 </picture><br>
-<sub>I: the naive way, two commands of 256 bytes; the scrambler restarts in each, so the second half comes out wrong (254-256 differing bytes of 512). II: what we use, the second command sends all 512 bytes, the chip keeps the last 256 and the scrambler state is right (0 differing bytes).</sub>
+<sub>I: the naive way, two commands of 256 bytes; the scrambler restarts in each, so the second half comes out wrong (254-256 of its 256 bytes differ). II: what we use, the second command sends all 512 bytes, the chip keeps the last 256 and the scrambler state is right (0 differing bytes).</sub>
 </p>
 
 ## 5. Write protection
@@ -164,6 +208,8 @@ Unprotect volatilely: `0x50` (volatile write enable) then `0x01 <SR1> <SR2>` **w
 non-volatile bits are untouched and a power cycle restores the protection. Verify the registers after the change and
 restore them after the write (the payload does both and reports error codes, see `payload/spiwrite.c`).
 After ADFU entry `SR1` may read `0x0A` instead of `0x08`: the ROM leaves WEL set.
+**(unverified)** We did not check whether `0x50` still selects the volatile copy of the registers while WEL is set. The recorded values
+after every write were the original ones.
 
 ## 6. The LFI firmware image
 
@@ -176,7 +222,9 @@ After ADFU entry `SR1` may read `0x0A` instead of `0x08`: the ROM leaves WEL set
 </p>
 
 The firmware is a directory of files ("LFI") starting at flash offset `0x11400` and ending at `0x3D8600`
-(81 files, ~3.78 MiB). <p align="center">
+(81 files, ~3.78 MiB).
+
+<p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/chart_lfi_sizes.dark.png">
   <img alt="Largest firmware files" src="img/chart_lfi_sizes.light.png">
@@ -197,8 +245,8 @@ Glyph number = `base + popcount(bitmap bits below the code)`. A record is 32 byt
 row, MSB left) plus a width byte, which is the **cursor advance**, not the image width.
 
 On the tested unit all Cyrillic glyphs had width 14 (the width of a CJK character), which is why text looked spaced
-out. The fix replaces the 66 records (U+0401, U+0410..U+044F, U+0451) in place with narrow glyphs from another
-Actions font (width 5-12, mean 14.00 -> 7.92) and crops four quote glyphs. Ukrainian letters (`Є І Ї Ґ є і ї ґ`) were
+out. The fix replaces the 66 records (U+0401, U+0410..U+044F, U+0451) in place with narrow glyphs from the
+`UNICODE.FON` of the AGPTEK A02 (width 5-12, mean 14.00 -> 7.92) and crops four quote glyphs. Ukrainian letters (`Є І Ї Ґ є і ї ґ`) were
 missing: they are added by deleting eight Roman numerals `U+2172..U+2179` and rebuilding the sorted array and
 index, so the file size does not change and the LFI does not move. Tools: [`tools/fnt_patch.py`](../tools/fnt_patch.py),
 [`tools/fnt_add_ukr.py`](../tools/fnt_add_ukr.py). The donor font is **not** included (copyright); see [where-to-get.md](where-to-get.md) for where to find it or how to build a free one.
@@ -227,22 +275,33 @@ index, so the file size does not change and the LFI does not move. Tools: [`tool
 <sub>Russian letters that fit in one text line of the 128-pixel screen. 1 (red): original font, 9; 2 (green): after the fix, 19.</sub>
 </p>
 
-Changed flash sectors: Russian patch `0xEE000` + `0x11000` (LFI head with the new checksums); Ukrainian
-patch `0xEE000`, `0xE9000`, `0xEA000`, `0x11000`. After flashing, a full 4 MiB read-back (raw and descrambled) differed from the
-target only in the top settings area; below `0x3E0000` there were 0 differences.
+| Stage | Sectors | Bytes changed in the plaintext image |
+|---|---|---|
+| Russian letters | `0xEE000`, then `0x11000` (LFI head with the new checksums) | 1290: 1280 in the font, 10 in the checksums |
+| Ukrainian letters | `0xEE000`, `0xE9000`, `0xEA000`, then `0x11000` | 2041: 2031 in the font, 10 in the checksums |
 
-## 8. Safe writing procedure (what `payload/host/apply_font_fix.sh` does)
+The second row counts from the original firmware. The Ukrainian stage changes 118 index entries, because the letters shift the records
+between the two groups of code points. After flashing, a full 4 MiB read-back (raw and descrambled) had 0 differences from the target below
+`0x3E0000`. Above it the player had rewritten its own settings.
 
-1. Read the target sectors in both modes and require them to equal your reference dumps, otherwise stop.
-2. Dry run: the payload runs every check but sends **no** write command (returns code `0x10`).
-3. Ask for a typed confirmation per sector; write data sectors first and the LFI head sector `0x11000` **last**.
-4. Read back descrambled and compare with the target; on any mismatch stop and print the rollback command.
-5. Rollback writes the **original raw bytes** with the scrambler off (`ROLLBACK=1`). The raw-write path was proven on a
-   free sector, but rollback was **never run on the real sectors**.
+Seen on the screen on 7 October (photos, not in this repository): 9 characters per line before the fix and up to 19 after it, and the words
+"їжак, ґанок, євген, іван, україна" drawn correctly. Only page 1 of 4 of the test text was checked.
 
-The payload refuses any address outside a whitelist (`0x11000`, `0xE9000`, `0xEA000`, `0xEE000` in our build) unless
-a magic argument is passed, requires 4 KiB alignment and length, bounds every wait loop and feeds the watchdog.
-Sector 0 (boot record) is never written.
+Limits: the Ukrainian apostrophe `ʼ` (U+02BC) is not in the font, the dash, the ellipsis and `№` still take 14 px. A font built from Unifont
+passes the same checks, but nobody has tried it on a player yet **(unverified)**.
+
+## 8. How the guarded write works
+
+The steps and commands are in [reproduce.md, experiments 4 and 5](reproduce.md#4-write-to-a-free-sector). The protection is built in
+two layers.
+
+- **The script** (`payload/host/apply_font_fix.sh`) requires the flash to equal your dumps, runs a dry run, asks for `yes` before every
+  sector, writes the LFI head `0x11000` last, reads every sector back and stops at the first difference. An `erase_loops` of 0 counts as a failure.
+- **The payload** (`payload/spiwrite.c`) refuses any address outside its list (`0x11000`, `0xE9000`, `0xEA000`, `0xEE000`) unless a magic argument
+  is passed, writes exactly one aligned 4 KiB sector, bounds every wait loop and feeds the watchdog. The magic argument never lifts the
+  write protection. Only `test_free_sector.sh` passes it, and only for addresses from `0x3E0000` up.
+- **Rollback** writes the **original raw bytes** with the scrambler off. The raw write was proven on a free sector. Rollback was
+  **never run on real sectors**.
 
 ## 9. Video
 
@@ -269,7 +328,30 @@ WAV or wants the AMV flavour, and how the player treats the zero RIFF/LIST sizes
 converter's result is only known to pass the **firmware's own header parser** (run under emulation) and to be a valid AVI
 for ffmpeg. Reports from real players are very welcome.
 
-## 10. Credits and references
+## 10. The second player: RUIZU X02 with NAND
+
+Read on 24 December 2026, **read only**. Nothing was written to it.
+
+| What | Result |
+|---|---|
+| Model | RUIZU X02, from the label on the back. Other units sold under this name may have another chip or flash **(unverified)** |
+| Chip | `adfu_info`: `00 43 41 44 46 55 44 30 51 ...`, ATJ2157 |
+| Boot ROM | byte-identical to player 1 (read twice, same SHA-256) |
+| SPI NOR | none: `spiid` reports "absent" on all three pin banks |
+| NAND | id `2C 68 04 4A A9`: Micron, 32 Gbit = 4 GiB, pages of 4096 bytes, 256 pages per block. The exact part is unknown |
+| First boot record (MBREC) | 1024 bytes, byte 2 = `0x5A`, checksum correct, **plaintext** |
+| Second boot record (BREC) | copies in blocks 3 and 4. The header has two sizes: `brec_sec` = 90 sectors (46080 bytes, checksum correct) and `brec2_sec` = 171 sectors (87552 bytes). Whether the second one is a separate part or the total is unknown **(unverified)**. Only the first 64 KiB were read: **plaintext**, 0 fingerprints of the scrambler |
+| Firmware (LFI) | not read. BREC contains the strings `check lfi start`, `restore mir_lfi`, `decrypt fail!` |
+| Hardware ADFU key | **not found**: 13 connections with different buttons, all ended in normal mode. ADFU was entered only by the software command |
+
+What follows from this:
+
+- **Do not write to this player.** The software way into ADFU needs working firmware. After a bad write there may be no way back.
+- The write tools of this repository do not apply to it anyway: they work only with SPI NOR.
+- The SPI scrambler of section 4 is not used for its boot records. Whether the LFI in NAND is encrypted is unknown **(unverified)**.
+- To leave ADFU: unplug the cable, move the slider, press the centre button.
+
+## 11. Credits and references
 
 - [actions_flash](https://github.com/ilyakurdyukov/actions_flash) by Ilya Kurdyukov: the `actions_dump` host tool, ADFU
   command set and `fwhelper` (LFI) that made all of this possible.

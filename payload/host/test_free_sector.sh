@@ -1,59 +1,61 @@
 #!/bin/bash
-# test_free_sector.sh - validate the SPI write path on an ERASED, UNUSED sector (after the LFI end
-# 0x3d8600, raw FF in the original dump). Firmware never reads it, so this cannot affect boot.
-# Run on a Linux host inside your actions_flash checkout, player in ADFU with adfus running.
-# Needs: spiwrite.bin spiread.bin spistat.bin spi_4m.bin spi_plain.bin
-set -uo pipefail
-DUMP=./actions_dump
-CODE=0x11e000; ARGS=0x120000; DATA=0x120100; SRC=0x121000
-T=${T:-0x3dd000}
-MAGIC=0x414C4C57
-REF=0xEE000            # plaintext source for the scrambler test (the real font sector)
+# test_free_sector.sh - WRITES to one erased, unused sector to prove the write path before real data.
+#
+# Run it on a Linux host inside your actions_flash checkout, next to lib.sh, with the player in ADFU
+# and adfus running. Needs: spiwrite.bin spiread.bin spistat.bin and your two dumps.
+# See docs/reproduce.md, experiment 4.
+#
+#   ./test_free_sector.sh
+#   T=0x3E3000 RAW=dump_raw.bin PLAIN=dump_plain.bin REF=0xEE000 ./test_free_sector.sh
+#
+# T must be erased (raw FF) and OUTSIDE the write-protected area. On the tested unit only the top
+# 128 KiB (0x3E0000..0x3FFFFF) are not protected, and 0x3E3000 was free there. The firmware keeps
+# its settings in the same 128 KiB, so the script stops if T is not completely erased.
+set -euo pipefail
+cd "$(dirname "$0")"
+# shellcheck source=lib.sh
+. ./lib.sh
 
-le32(){ printf '\\x%02x\\x%02x\\x%02x\\x%02x' $(($1&255)) $((($1>>8)&255)) $((($1>>16)&255)) $((($1>>24)&255)); }
-args(){ printf "$(le32 $1)$(le32 $2)$(le32 $3)$(le32 $4)$(le32 $5)$(le32 $6)" > args.bin; }
-slice(){ dd if="$1" bs=4096 skip=$(($2/4096)) count=1 2>/dev/null of="$3"; }
+T=${T:-0x3E3000}
+REF=${REF:-0xEE000}                 # plaintext source for the scrambler test (a real font sector)
+RAW=${RAW:-dump_raw.bin}; PLAIN=${PLAIN:-dump_plain.bin}
+need spiread.bin spiwrite.bin spistat.bin
+need_image "$RAW"; need_image "$PLAIN"
+[ $((T)) -ge $((0x3E0000)) ] || die "$T is inside the protected area, the chip would ignore the write"
+FAILED=0
 
-rd(){ # addr f68 out
-  args $1 4096 0 $2 0 0
-  timeout 30 $DUMP chip 2157 write_mem $CODE 0 0 spiread.bin write_mem $ARGS 0 0 args.bin \
-    exec_ret $CODE 0 read_mem2 $DATA 4096 "$3" >/dev/null 2>&1; }
+check(){ # NAME FILE_A FILE_B
+  if cmp -s "$2" "$3"; then echo "    PASS: $1"; else echo "    FAIL: $1"; FAILED=1; fi
+}
+write_t(){ # SCRAMBLE FILE
+  write_sector "$T" "$1" 0 $ALLOW_ANY 0 "$2"; show_status
+  wrote_ok || { echo "    FAIL: the chip did not erase the sector (protected?)"; FAILED=1; }
+}
 
-wr(){ # addr scramble file
-  args $1 4096 0 $2 0 $MAGIC
-  timeout 30 $DUMP chip 2157 write_mem $SRC 0 0 "$3" write_mem $CODE 0 0 spiwrite.bin \
-    write_mem $ARGS 0 0 args.bin exec_ret $CODE 0 read_mem2 $DATA 40 wstat.bin >/dev/null 2>&1
-  echo "    spiwrite status: $(xxd -p -c 40 wstat.bin)"; }
-
-echo "[0] spistat (read-only)"
-timeout 30 $DUMP chip 2157 simple_exec $CODE spistat.bin -1 2>&1 | tail -4
-
-echo "[1] precheck: target $T must be raw FF now"
-rd $T 0 pre_raw.bin
-python3 -c "import sys; d=open('pre_raw.bin','rb').read(); sys.exit(0 if d==b'\xff'*4096 else 1)" \
-  || { echo "ABORT: $T is not erased"; exit 1; }
+show_spistat
+echo "[1] $T must be erased now"
+read_flash "$T" $SECTOR 0 pre_raw.bin
+head -c $SECTOR /dev/zero | tr '\0' '\377' > ff.bin
+cmp -s pre_raw.bin ff.bin || die "$T is not erased, choose another sector"
 echo "    ok"
 
-echo "[2] T1: raw write (scramble=0) of a random pattern"
-head -c 4096 /dev/urandom > pat.bin
-wr $T 0 pat.bin
-rd $T 0 t1_raw.bin
-cmp -s t1_raw.bin pat.bin && echo "    T1 PASS: raw read-back == pattern" || { echo "    T1 FAIL"; T1FAIL=1; }
+echo "[2] raw write (scrambler off) of a random pattern"
+head -c $SECTOR /dev/urandom > pattern.bin
+write_t 0 pattern.bin
+read_flash "$T" $SECTOR 0 t1_raw.bin
+check "raw read-back == pattern" t1_raw.bin pattern.bin
 
-echo "[3] T2: scrambled write (scramble=1) of the plaintext font sector"
-slice spi_plain.bin $REF ref_plain.bin; slice spi_4m.bin $REF ref_raw.bin
-wr $T 1 ref_plain.bin
-rd $T 1 t2_plain.bin; rd $T 0 t2_raw.bin
-cmp -s t2_plain.bin ref_plain.bin && echo "    T2a PASS: descrambled read-back == plaintext" || echo "    T2a FAIL: descrambled read-back differs"
-cmp -s t2_raw.bin ref_raw.bin && echo "    T2b PASS: raw == original raw font sector (scrambler symmetric)" || echo "    T2b FAIL: raw differs from original raw"
-python3 - <<'EOF'
-a=open('t2_plain.bin','rb').read(); b=open('ref_plain.bin','rb').read()
-d=[i for i in range(4096) if a[i]!=b[i]]
-print('    plaintext diff bytes: %d; first diff at %s; per-512 diff counts %s' % (len(d), hex(d[0]) if d else None, [sum(1 for i in d if k*512<=i<(k+1)*512) for k in range(8)]))
-EOF
+echo "[3] scrambled write of the plaintext of sector $REF"
+slice "$PLAIN" "$REF" ref_plain.bin; slice "$RAW" "$REF" ref_raw.bin
+write_t 1 ref_plain.bin
+read_flash "$T" $SECTOR 1 t2_plain.bin
+read_flash "$T" $SECTOR 0 t2_raw.bin
+check "descrambled read-back == plaintext" t2_plain.bin ref_plain.bin
+check "raw bytes == factory raw bytes of $REF" t2_raw.bin ref_raw.bin
 
-echo "[4] cleanup: back to erased (scramble=0, all FF)"
-python3 -c "open('ff.bin','wb').write(b'\xff'*4096)"
-wr $T 0 ff.bin
-rd $T 0 post_raw.bin
-cmp -s post_raw.bin ff.bin && echo "    cleanup PASS: $T is raw FF again" || echo "    cleanup FAIL"
+echo "[4] cleanup: erase the sector again"
+write_t 0 ff.bin
+read_flash "$T" $SECTOR 0 post_raw.bin
+check "$T is erased again" post_raw.bin ff.bin
+
+if [ $FAILED = 0 ]; then echo "ALL PASS"; else echo "SOME CHECKS FAILED: do not write real sectors"; exit 1; fi
