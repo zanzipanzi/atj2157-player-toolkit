@@ -12,8 +12,7 @@
  *   4. JEDEC 0x9F read        (capture manufacturer + 2 device-id bytes)
  *   5. rom_spi_read_id(0)     (ROM func_31ac authoritative present/absent)
  * then snapshots the controller registers. No write/erase command is ever
- * sent (grep-provable: search this file and spi_rom.h for 0x06/0x02/0x20/
- * 0xD8/0xC7 - they do not appear as transmitted bytes).
+ * sent: the only opcodes passed to spi_begin_cmd() here are 0xAB and 0x9F.
  *
  * Output buffer layout (little-endian u32 words, at 0x120100):
  *   [0]   magic 0x53504944 ('SPID')

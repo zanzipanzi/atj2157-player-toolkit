@@ -1,0 +1,55 @@
+"""The documentation: links and anchors resolve, and the three language versions stay in step."""
+import re
+import urllib.parse
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent.parent
+PAGES = sorted([*ROOT.glob('*.md'), *(ROOT / 'docs').glob('*.md'), ROOT / 'payload' / 'README.md'])
+TRANSLATED = ['README', 'CHANGELOG', 'TODO', 'docs/technical-notes', 'docs/reproduce', 'docs/where-to-get']
+
+
+def without_code(text):
+    return re.sub(r'^\s*```.*?^\s*```', '', text, flags=re.S | re.M)
+
+
+def headings(text):
+    return re.findall(r'^(#+) (.+)$', without_code(text), flags=re.M)
+
+
+def anchors(path):
+    """GitHub's rule: lower case, drop everything but letters, digits, spaces, - and _, then spaces to dashes."""
+    titles = (re.sub(r'\[([^]]*)\]\([^)]*\)', r'\1', title) for _, title in headings(path.read_text(encoding='utf-8')))
+    return {re.sub(r'[^\w\- ]', '', title.lower()).replace(' ', '-') for title in titles}
+
+
+@pytest.mark.parametrize('page', PAGES, ids=lambda p: str(p.relative_to(ROOT)))
+def test_links_resolve(page):
+    broken = []
+    for target in re.findall(r'\]\(([^)\s]+)\)|(?:src|srcset)="([^"]+)"', page.read_text(encoding='utf-8')):
+        target = target[0] or target[1]
+        if re.match(r'[a-z]+:', target):
+            continue
+        name, _, anchor = target.partition('#')
+        path = (page.parent / name).resolve() if name else page
+        if not path.exists() or anchor and urllib.parse.unquote(anchor) not in anchors(path):
+            broken.append(target)
+    assert not broken
+
+
+@pytest.mark.parametrize('name', TRANSLATED)
+def test_translations_have_the_same_structure(name):
+    """Same headings levels, same table rows, same code blocks count, same numbers in backticks."""
+    shapes = {}
+    for suffix in ('', '.uk', '.ru'):
+        text = (ROOT / (name + suffix + '.md')).read_text(encoding='utf-8')
+        shapes[suffix] = {
+            'headings': [len(level) for level, _ in headings(text)],
+            'table rows': len(re.findall(r'^\|', text, flags=re.M)),
+            'code fences': len(re.findall(r'^\s*```', text, flags=re.M)),
+            'bullets': len(re.findall(r'^\s*(?:-|\d+\.) ', without_code(text), flags=re.M)),
+            'constants': sorted(set(re.findall(r'0x[0-9A-Fa-f]{2,}', text))),
+        }
+    assert shapes['.uk'] == shapes['']
+    assert shapes['.ru'] == shapes['']

@@ -1,25 +1,19 @@
 #!/usr/bin/env python3
-"""Replace one same-size file inside the Actions LFI of a plaintext SPI image and fix checksums.
+"""Replace one file of the same size inside the LFI of a descrambled flash image and fix the checksums.
 
-LFI rules (actions_flash fwhelper/main.c unpack_lfi):
-  magic 0x0FF0AA55 at +0; head checksum16 of bytes 0..0x1FD stored at +0x1FE;
-  dir checksum32 of bytes 0x200..0x1FFF stored at +0x10;
-  dir entries 0x20 bytes from +0x200: name 8.3 (11 bytes), +0x10 offset in 512-byte sectors,
-  +0x14 length, +0x1C checksum32 of the file data.
+The LFI layout and its three checksums (file, directory, head) are described in lfi_tool.py.
 
-usage: lfi_replace.py <plain_spi.bin> <lfi_offset> <NAME.EXT> <new_file> <out.bin>
-Prints the changed 4 KiB erase sectors so a writer only touches those.
+usage: lfi_replace.py <plain_image> <lfi_offset> <NAME.EXT> <new_file> <out_image>
+Prints the 4 KiB flash sectors that changed, in the order in which they should be written.
+On the tested player lfi_offset is 0x11400 (`lfi_tool.py find` shows it).
 """
 import struct
 import sys
+from pathlib import Path
 
+from lfi_tool import MAGIC, sum16, sum32, u32, validate
 
-def sum16(b):
-    return sum(struct.unpack_from('<%dH' % (len(b) // 2), b)) & 0xFFFF
-
-
-def sum32(b):
-    return sum(struct.unpack_from('<%dI' % (len(b) // 4), b)) & 0xFFFFFFFF
+SECTOR = 4096
 
 
 def name83(name):
@@ -27,21 +21,34 @@ def name83(name):
     return (base.ljust(8) + ext.ljust(3)).encode('ascii')
 
 
-def check(img, lfi):
-    h = img[lfi:lfi + 0x2000]
-    assert struct.unpack_from('<I', h, 0)[0] == 0x0FF0AA55, 'LFI magic'
-    assert sum16(h[:0x1FE]) == struct.unpack_from('<H', h, 0x1FE)[0], 'head checksum16'
-    assert sum32(h[0x200:0x2000]) == struct.unpack_from('<I', h, 0x10)[0], 'dir checksum32'
-    n = 0
-    for e in range(0x200, 0x2000, 0x20):
-        if not h[e]:
+def replace_file(image, lfi, name, new):
+    """Return the image with file `name` replaced; raise ValueError if that is not possible."""
+    if image[lfi:lfi + 4] != MAGIC:
+        raise ValueError('no LFI at %#x' % lfi)
+    img, want = bytearray(image), name83(name)
+    for entry in range(lfi + 0x200, lfi + 0x2000, 0x20):
+        if img[entry:entry + 11] == want:
             break
-        off = struct.unpack_from('<I', h, e + 0x10)[0] << 9
-        ln = struct.unpack_from('<I', h, e + 0x14)[0]
-        assert sum32(img[lfi + off:lfi + off + ln]) == struct.unpack_from('<I', h, e + 0x1C)[0], \
-            'file checksum %r' % h[e:e + 11]
-        n += 1
-    return n
+    else:
+        raise ValueError('file %s not found in the LFI directory' % name)
+    offset, length = lfi + (u32(img, entry + 0x10) << 9), u32(img, entry + 0x14)
+    if length != len(new):
+        raise ValueError('size mismatch: the LFI has %d bytes, the new file %d' % (length, len(new)))
+    img[offset:offset + length] = new
+    struct.pack_into('<I', img, entry + 0x1C, sum32(img, offset, length))      # 1. the file
+    struct.pack_into('<I', img, lfi + 0x10, sum32(img, lfi + 0x200, 0x1E00))   # 2. the directory (holds 1)
+    struct.pack_into('<H', img, lfi + 0x1FE, sum16(img, lfi, 0x1FE))           # 3. the head (holds 2)
+    return bytes(img)
+
+
+def changed_sectors(before, after):
+    return [o for o in range(0, len(before), SECTOR) if before[o:o + SECTOR] != after[o:o + SECTOR]]
+
+
+def write_order(sectors, lfi):
+    """Data first, the sector with the LFI head and its checksums last."""
+    head = lfi - lfi % SECTOR
+    return [s for s in sectors if s != head] + [s for s in sectors if s == head]
 
 
 def main():
@@ -50,30 +57,19 @@ def main():
         return
     if len(sys.argv) != 6:
         sys.exit(__doc__)
-    img = bytearray(open(sys.argv[1], 'rb').read())
-    lfi = int(sys.argv[2], 0)
-    want = name83(sys.argv[3])
-    new = open(sys.argv[4], 'rb').read()
-    print('original LFI ok, files:', check(img, lfi))
-    for e in range(lfi + 0x200, lfi + 0x2000, 0x20):
-        if img[e:e + 11] == want:
-            break
-    else:
-        sys.exit('file %s not found in LFI directory' % sys.argv[3])
-    off = struct.unpack_from('<I', img, e + 0x10)[0] << 9
-    ln = struct.unpack_from('<I', img, e + 0x14)[0]
-    if ln != len(new):
-        sys.exit('size mismatch: LFI has %d, new file is %d (only same-size replacement supported)' % (ln, len(new)))
-    before = bytes(img)
-    img[lfi + off:lfi + off + ln] = new
-    struct.pack_into('<I', img, e + 0x1C, sum32(new))
-    struct.pack_into('<I', img, lfi + 0x10, sum32(bytes(img[lfi + 0x200:lfi + 0x2000])))
-    struct.pack_into('<H', img, lfi + 0x1FE, sum16(bytes(img[lfi:lfi + 0x1FE])))
-    print('patched LFI ok, files:', check(img, lfi))
-    changed = sorted({i // 4096 for i in range(len(img)) if img[i] != before[i]})
-    print('changed 4 KiB sectors: %d -> %s' % (len(changed), ', '.join('%#x' % (s * 4096) for s in changed[:8])
-                                                + (' ...' if len(changed) > 8 else '')))
-    open(sys.argv[5], 'wb').write(img)
+    before, lfi = Path(sys.argv[1]).read_bytes(), int(sys.argv[2], 0)
+    if not validate(before, lfi, verbose=False):
+        sys.exit('error: the checksums of the input image are wrong; is it descrambled?')
+    try:
+        after = replace_file(before, lfi, sys.argv[3], Path(sys.argv[4]).read_bytes())
+    except ValueError as exc:
+        sys.exit('error: %s' % exc)
+    if not validate(after, lfi, verbose=False):
+        sys.exit('error: the checksums of the result are wrong, nothing written')
+    Path(sys.argv[5]).write_bytes(after)
+    sectors = changed_sectors(before, after)
+    print('all checksums OK; changed 4 KiB sectors: %d' % len(sectors))
+    print('for apply_font_fix.sh: SECTORS="%s"' % ' '.join('0x%X' % s for s in write_order(sectors, lfi)))
 
 
 if __name__ == '__main__':

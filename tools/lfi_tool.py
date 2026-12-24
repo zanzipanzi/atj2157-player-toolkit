@@ -60,21 +60,25 @@ def entries(data, lfi):
         pos += 0x20
 
 
-def validate(data, lfi):
+def validate(data, lfi, verbose=True):
+    """Check every checksum of the LFI. Return True if all of them are right."""
+    say = print if verbose else (lambda *_: None)
     if data[lfi:lfi + 4] != MAGIC:
-        print('no LFI magic at %#x' % lfi)
+        say('no LFI magic at %#x' % lfi)
         return False
-    ok = True
     head_stored, head_calc = u16(data, lfi + 0x1FE), sum16(data, lfi, 0x1FE)
     dir_stored, dir_calc = u32(data, lfi + 0x10), sum32(data, lfi + 0x200, 0x1E00)
-    print('LFI @ %#x  version %r' % (lfi, data[lfi + 4:lfi + 16].split(b'\0')[0].decode('latin1')))
-    print('  head checksum16 stored %04x calculated %04x  %s' % (head_stored, head_calc, 'OK' if head_stored == head_calc else 'BAD'))
-    print('  dir  checksum32 stored %08x calculated %08x  %s' % (dir_stored, dir_calc, 'OK' if dir_stored == dir_calc else 'BAD'))
-    ok &= head_stored == head_calc and dir_stored == dir_calc
+    ok = head_stored == head_calc and dir_stored == dir_calc
+    say('LFI @ %#x  version %r' % (lfi, data[lfi + 4:lfi + 16].split(b'\0')[0].decode('latin1')))
+    say('  head checksum16 stored %04x calculated %04x  %s' % (head_stored, head_calc, 'OK' if head_stored == head_calc else 'BAD'))
+    say('  dir  checksum32 stored %08x calculated %08x  %s' % (dir_stored, dir_calc, 'OK' if dir_stored == dir_calc else 'BAD'))
+    count = 0
     for name, off, length, stored in entries(data, lfi):
         good = off + length <= len(data) and sum32(data, off, length) == stored
         ok &= good
-        print('    %-13s at %#09x  %9d bytes  %s' % (name, off, length, 'OK' if good else 'BAD'))
+        count += 1
+        say('    %-13s at %#09x  %9d bytes  %s' % (name, off, length, 'OK' if good else 'BAD'))
+    say('%d files, %s' % (count, 'every checksum OK' if ok else 'SOME CHECKSUMS ARE BAD'))
     return ok
 
 

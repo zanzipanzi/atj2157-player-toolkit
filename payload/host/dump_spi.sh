@@ -1,43 +1,31 @@
 #!/bin/bash
-# dump_spi.sh - READ-ONLY dump of the ATJ2157 SPI NOR via ROM func_2224 (spiread.bin).
-# Run on a Linux host inside your actions_flash checkout while the player is in ADFU with adfus running.
-# read_mem2 uploads its own copy stub over 0x11e000, so spiread.bin is reloaded before every chunk.
+# dump_spi.sh - READ-ONLY dump of the ATJ2157 SPI NOR flash (payload spiread.bin).
+#
+# Run it on a Linux host inside your actions_flash checkout, next to lib.sh and spiread.bin,
+# with the player in ADFU and adfus running. See docs/reproduce.md, experiment 2.
+#
+#   F68=0 OUT=dump_raw.bin   ./dump_spi.sh    bytes as stored on the flash
+#   F68=1 OUT=dump_plain.bin ./dump_spi.sh    descrambled by the SPI controller (default)
+#
+# SIZE (default 4 MiB) and BANK (default 0, pin bank found by spiid) can be changed too.
 set -euo pipefail
-DUMP=./actions_dump
-CODE=0x11e000
-ARGS=0x120000
-DATA=0x120100
-BANK=${BANK:-0}
-F68=${F68:-1}
-F6C=${F6C:-0}
-SIZE=${SIZE:-$((16*1024*1024))}
-CHUNK=$((16*1024))
-OUT=${OUT:-../dump/spi_full.bin}
-LOG=${LOG:-../dump/spi_dump.log}
+cd "$(dirname "$0")"
+# shellcheck source=lib.sh
+. ./lib.sh
 
-: > "$OUT"
-off=0
-while [ "$off" -lt "$SIZE" ]; do
-  n=$CHUNK
-  [ $((off + n)) -gt "$SIZE" ] && n=$((SIZE - off))
-  printf "$(printf '\\x%02x' \
-    $((off & 255)) $(((off >> 8) & 255)) $(((off >> 16) & 255)) $(((off >> 24) & 255)) \
-    $((n & 255)) $(((n >> 8) & 255)) $(((n >> 16) & 255)) $(((n >> 24) & 255)) \
-    $((BANK & 255)) 0 0 0 \
-    $((F68 & 255)) 0 0 0 \
-    $((F6C & 255)) 0 0 0)" > args.bin
-  timeout 30 $DUMP chip 2157 \
-      write_mem $CODE 0 0 spiread.bin \
-      write_mem $ARGS 0 0 args.bin \
-      exec_ret $CODE 0 \
-      read_mem2 $DATA $n chunk.bin >/dev/null 2>>"$LOG"
-  got=$(stat -c%s chunk.bin)
-  if [ "$got" -ne "$n" ]; then
-    echo "short read at 0x$(printf %x $off): $got of $n" | tee -a "$LOG"
-    exit 1
-  fi
-  cat chunk.bin >> "$OUT"
-  off=$((off + n))
-  [ $((off % (1024*1024))) -eq 0 ] && echo "read $((off / 1024 / 1024)) MiB" >> "$LOG"
+F68=${F68:-1}
+SIZE=$((${SIZE:-4194304}))
+OUT=${OUT:-dump_plain.bin}
+CHUNK=$((16 * 1024))
+need spiread.bin
+[ $((SIZE % 512)) -eq 0 ] || die "SIZE must be a multiple of 512"
+
+: > "$OUT.part"
+for ((off = 0; off < SIZE; off += CHUNK)); do
+  n=$((SIZE - off < CHUNK ? SIZE - off : CHUNK))
+  read_flash "$off" "$n" "$F68" chunk.bin
+  cat chunk.bin >> "$OUT.part"
+  if [ $(((off + n) % (1024 * 1024))) -eq 0 ]; then echo "read $(((off + n) / 1024 / 1024)) MiB"; fi
 done
-echo "done $(stat -c%s "$OUT") bytes sha256 $(sha256sum "$OUT" | cut -d' ' -f1)" >> "$LOG"
+mv "$OUT.part" "$OUT"
+echo "done: $OUT, $(stat -c%s "$OUT") bytes, sha256 $(sha256sum "$OUT" | cut -d' ' -f1)"

@@ -69,7 +69,14 @@ def transform_block(data: bytes, decode: bool) -> bytes:
 
 def transform(data: bytes, decode: bool) -> bytes:
     """A whole image; the scrambler restarts at every 512-byte boundary."""
-    return b''.join(transform_block(data[o:o + BLOCK], decode) for o in range(0, len(data), BLOCK))
+    done = {}                                          # equal blocks give equal results, compute each once
+    out = bytearray()
+    for o in range(0, len(data), BLOCK):
+        block = data[o:o + BLOCK]
+        if block not in done:
+            done[block] = transform_block(block, decode)
+        out += done[block]
+    return bytes(out)
 
 
 def first_difference(a: bytes, b: bytes):

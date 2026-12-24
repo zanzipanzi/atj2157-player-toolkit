@@ -7,38 +7,52 @@
  *   [0] flash_addr   (MUST be 4 KiB aligned)
  *   [1] len          (MUST be 4096)
  *   [2] bank         (0..2)
- *   [3] scramble     (0/1 -> CFG_F68 / CTL 0x1000, as spiread's F68)
- *   [4] dry_run      (1 = do everything EXCEPT send 0x06/0x20/0x02)
+ *   [3] scramble     (1 = data goes through the TX scrambler, CTL 0x2000; 0 = raw)
+ *   [4] dry_run      (1 = run the checks, send no 0x50/0x01/0x06/0x20/0x02)
  *   [5] allow_any    (0x414C4C57 overrides the sector whitelist)
  *   [6] unprotect    (0x554E5052 'UNPR' = volatile-unprotect a whitelisted sector)
- * SRC  @0x121000 : 4096 bytes of PLAINTEXT data (host fills via write_mem).
- *   0x121000..0x121FFF is above ARGS(0x120000) + result(0x120010) + status
- *   DATA(0x120100), below the 0x124000 area and well clear of adfus
- *   (0x118000-0x11BFFF) and the code image (0x11e000-0x11FFFF).
+ *   RESULT (0x120010) overlaps ARGS[4..5]: write the whole block before every exec.
+ * SRC  @0x121000 : 4096 bytes to write: PLAINTEXT if scramble=1, raw bytes if 0.
+ *   0x121000..0x121FFF is above ARGS, RESULT and the 56 status bytes in DATA, and
+ *   clear of adfus (0x118000-0x11BFFF) and the code image (0x11E000-0x11FFFF).
  *
  * Whitelist: only {0x11000, 0xE9000, 0xEA000, 0xEE000} (the LFI head/dir sector
- * and the three NEW_M.FNT index/glyph sectors) are allowed, unless
- * ARGS[5]==0x414C4C57. This protects MBREC/BREC and the rest of the LFI.
+ * and the three changed NEW_M.FNT index/glyph sectors) unless ARGS[5] is the
+ * override. This protects MBREC/BREC and the rest of the LFI. The list belongs to
+ * firmware 1.101.56.
  *
- * Sequence (per spec): WREN(0x06) -> sector erase(0x20)+addr -> bounded WIP poll
- * -> for each 256-B NOR page: WREN -> page program(0x02)+addr+data -> bounded
- * WIP poll. The SCRAMBLER (CTL 0x1000) is enabled ONLY around the program DATA
- * bytes (mirroring read, where only the data phase is (de)scrambled; opcode,
- * address, WREN, erase and all RDSR polls run with scrambler OFF so WIP is read
- * raw). GD25Q32 page-program wraps at 256 B, so a 4 KiB sector = 16 pages.
+ * Sequence: WREN (0x06), sector erase (0x20), bounded WIP poll, then for each
+ * 512-byte block two page programs (0x02), each with its own WREN and WIP poll.
  *
- * TX-SCRAMBLE CAVEAT: that the HW scrambler is symmetric on program TX is a
- * hypothesis (the read de-scramble via CTL 0x1000 is proven; TX direction is
- * NOT proven from vendor code). See write_analysis.md - validate empirically
- * with a single 512-B block + immediate raw restore before trusting it.
+ * SCRAMBLER: CTL 0x2000 is set only around the program DATA bytes. Opcode, address,
+ * WREN, erase and all status reads run with it off. It restarts at every command,
+ * while the reader treats a 512-byte block as ONE stream. So page A is sent as 256
+ * bytes, and page B as 512 bytes (A then B) at the address of page B: the 256-byte
+ * page buffer wraps and keeps the last 256 bytes, which were scrambled in the right
+ * state. Tested on a free sector of the tested unit: the raw bytes came out equal to
+ * the factory raw bytes. (Setting 0x1000 instead does nothing on a write.)
  *
- * Block-protect: when ARGS[6]==0x554E5052 ('UNPR') and the sector is whitelisted,
- * a VOLATILE status-register write (0x50 then 0x01 <SR1> <SR2>, never WREN) clears
- * SR1 BP/TB/SEC and SR2 CMP for the write, then restores the original SR1/SR2
- * before returning; the non-volatile bits are untouched, so protection also returns
- * on the next power cycle (errors 5/6 flag a failed unprotect or restore). Without
- * 'UNPR', WRSR is never issued and set SR1 BP bits make the chip reject
- * erase/program (error 3/4).
+ * Block protection: with 'UNPR' on a whitelisted sector, a VOLATILE status write
+ * (0x50, then 0x01 <SR1> <SR2>, never WREN) clears SR1 bits 2..6 and SR2 CMP, and
+ * the original values are put back before returning. This is meant to leave the
+ * non-volatile bits alone, so that a power cycle also brings the protection back.
+ * (unverified) The ROM leaves WEL set after ADFU entry (SR1 = 0x0A), and we did not
+ * check whether 0x50 still selects the volatile copy in that state.
+ * WITHOUT 'UNPR' a protected sector is NOT reported as an error: the chip ignores
+ * the erase and program commands, WIP never rises, err stays 0. The only sign is
+ * DATA[4] erase_loops == 0. Check it, and read the sector back.
+ *
+ * DATA @0x120100 (u32), 56 bytes:
+ *   [0] magic 'SPIW'      [1] err          [2] SR1 before     [3] SR1 after
+ *   [4] erase_loops       [5] prog_loops   [6] bytes          [7] timeouts
+ *   [8] flash_addr        [9] end marker   [10] SR1 [11] SR2 while unprotected
+ *   [12] SR1 [13] SR2 after the protection was restored
+ *   "loops" count status polls, not time.
+ *
+ * err: 0 ok; 1 bad length or alignment; 2 address not in the whitelist (1 and 2: the
+ *   flash was not touched); 3 erase timed out; 4 program timed out; 5 protection still
+ *   on after UNPR, nothing written; 6 original status registers not restored;
+ *   0x10 dry run finished.
  */
 #include "spi_cmd.h"
 
@@ -48,12 +62,11 @@
 struct result { void *addr; unsigned size; };
 #define RESULT ((volatile struct result *)0x00120010u)
 
-#define WIP_BOUND   0x200000u   /* bounded RDSR spins (4K erase ~45ms worst) */
+#define WIP_BOUND   0x200000u   /* bounded RDSR polls; real erases took 4688..4934 */
 #define ALLOW_MAGIC 0x414C4C57u
 #define UNPROT_MAGIC 0x554E5052u /* 'UNPR' */
 
-/* Volatile status-register write: 0x50 then 0x01 <SR1> <SR2>. Never uses WREN (0x06), so the
- * non-volatile status bits cannot change. */
+/* Volatile status-register write: 0x50 then 0x01 <SR1> <SR2>, never WREN (0x06). See the header. */
 static void wr_vsr(uint8_t sr1, uint8_t sr2, int *timed_out)
 {
     spi_scramble(0);
@@ -109,9 +122,9 @@ void *entry_main(void)
     sr2_o = spi_read_sr(0x35u);
     sr1_o = sr_before;
 
-    /* Optional volatile unprotect (only for the two whitelisted font sectors, never with allow_any).
+    /* Optional volatile unprotect (only for whitelisted sectors, allow_any does not extend it).
      * 0x50 = "volatile status-register write enable": the new SR1/SR2 live in the chip's volatile copy
-     * only, the non-volatile bits are untouched and the protection returns at the next power cycle.
+     * only (see the caveat in the header).
      * We clear SR1 BP/TB/SEC (bits 2..6) and SR2 CMP (bit 6), and restore the original bytes before exit. */
     if (!dry && ARGS[6] == UNPROT_MAGIC && sector_allowed(addr)) {
         wr_vsr((uint8_t)(sr1_o & 0x80u), (uint8_t)(sr2_o & ~0x40u), &to);
@@ -138,7 +151,6 @@ void *entry_main(void)
         uint32_t half, cnt;
         for (half = 0; half < 2u; half++) {
             uint32_t pa = addr + page + half * 256u;
-            uint32_t first = page + (half ? 0u : 0u);
             cnt = half ? 512u : 256u;
             if (!dry) {
                 spi_cmd0(0x06u);              /* WREN */
@@ -146,7 +158,7 @@ void *entry_main(void)
                 spi_begin_cmd(0x02u);         /* page program */
                 tx_addr(pa);
                 spi_tx_scramble((int)scr);    /* data through TX scrambler (CTL 0x2000) */
-                for (i = 0; i < cnt; i++) spi_tx_byte(SRC[first + i]);
+                for (i = 0; i < cnt; i++) spi_tx_byte(SRC[page + i]);
                 spi_tx_scramble(0);
                 spi_scramble(0);
                 spi_end();

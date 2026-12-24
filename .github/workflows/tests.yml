@@ -46,7 +46,18 @@ jobs:
           done
           exit 1
       - run: make -C payload
-      - run: ls -l payload/*.bin
+      - run: sha256sum payload/*.bin
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Run the payloads and the host scripts against the simulated player
+        env:
+          SIM_REQUIRED: "1"
+        run: python -m pytest tools/tests/test_payload_sim.py -q
+      - name: Lint the host scripts
+        run: cd payload/host && shellcheck -x ./*.sh
 
   package:
     runs-on: ubuntu-24.04
@@ -61,6 +72,6 @@ jobs:
       - run: python -m pip install ".[emulator]"
       - name: Every installed command starts
         run: |
-          for c in lfi lfi-replace fnt-patch fnt-add-ukr font-transplant donor-from-unifont make-avi vp-check; do
+          for c in lfi lfi-replace fnt-patch fnt-add-ukr font-transplant donor-from-unifont make-avi vp-check spi-scrambler; do
             echo "atj2157-$c"; "atj2157-$c" --help > /dev/null
           done

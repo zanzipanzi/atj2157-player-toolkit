@@ -6,10 +6,11 @@
  *
  * Register model (SPI_BASE=0xC00A0000):
  *   +0x00 CTL : phase bits1-0 (0 idle,1 read,2 command); bit3 fifo-reset pulse;
- *               0x30 read-enable; bit 0x1000 = HARDWARE SCRAMBLER enable (the
- *               bit func_2224 sets from CFG_F68 @0x2254; de-scrambles on read,
- *               and - the write hypothesis - re-scrambles on program TX).
- *   +0x04 STAT: bit4(0x10) tx-ready, bit6(0x40) busy.
+ *               0x30 read-enable; mask 0xF000 selects the scrambler direction:
+ *               0x1000 descrambles received data (func_2224 sets it from CFG_F68
+ *               @0x2254), 0x2000 scrambles transmitted data. Both were confirmed
+ *               on the tested unit: 0x1000 alone does nothing on a write.
+ *   +0x04 STAT: bit4(0x10) tx-ready, bit6(0x40) busy (read from ROM code).
  *   +0x08 TXD : FIFO write (command / address / program-data bytes).
  *   +0x0C RXD : FIFO read.
  *   +0x10 LEN : transfer byte count.
@@ -20,8 +21,9 @@
 
 static int (* const rom_spi_wait)(void) = (int (*)(void))(0x3c8cu | 1);
 
-/* Set/clear the hardware scrambler (CTL bit 0x1000). We set it via the ROM
- * config word too (ROM_CFG+0x68), exactly as the boot probe / func_2224 do. */
+/* Set/clear the RECEIVE descrambler (CTL bit 0x1000). We set it via the ROM
+ * config word too (ROM_CFG+0x68), exactly as the boot probe / func_2224 do.
+ * For writing see spi_tx_scramble() below. */
 static inline void spi_scramble(int on)
 {
     REG(ROM_CFG + CFG_F68) = on ? 1u : 0u;

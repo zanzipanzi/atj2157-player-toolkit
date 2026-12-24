@@ -7,10 +7,9 @@
  * those ROM functions rather than re-implementing the controller, so the
  * exact timing/handshake is guaranteed identical to a real boot.
  *
- * READ-ONLY GUARANTEE: this payload issues only
- *   0x9F (JEDEC ID), 0xAB (release power-down / read ID), 0x0B (fast read).
- * It never issues 0x06 (WREN), 0x01/0x05 write-status, 0x02 page-program,
- * 0x20/0x52/0xD8/0xC7/0x60 erase, or any other state-changing command.
+ * This header only declares addresses and ROM functions; it sends no flash command
+ * by itself. spiid.c, spiread.c and spistat.c use it to READ. spiwrite.c is the
+ * only payload that sends erase, program and status-register writes.
  */
 #ifndef SPI_ROM_H
 #define SPI_ROM_H
@@ -26,8 +25,9 @@
 
 /* SPI controller register offsets (from func_2224 / func_31ac / func_3c8c) */
 #define SPI_CTL    0x00   /* bits0-1 phase, bit3 fifo-reset pulse, 0x30 read/dma,
-                             0x40|0x80000 dma start, 0x200/0x1000 cfg        */
-#define SPI_STAT   0x04   /* bit2(0x4) busy, bit4(0x10) tx-ready, bit6(0x40) rx */
+                             0x40|0x80000 dma start, 0x200 cfg,
+                             0x1000 descramble RX, 0x2000 scramble TX       */
+#define SPI_STAT   0x04   /* bit4(0x10) tx-ready, bit6(0x40) busy; from ROM code */
 #define SPI_TXD    0x08   /* FIFO write: command/address/dummy bytes         */
 #define SPI_RXD    0x0C   /* FIFO read: ID / data bytes                      */
 #define SPI_LEN    0x10   /* transfer byte count                             */
