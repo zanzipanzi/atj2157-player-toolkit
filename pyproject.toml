@@ -39,6 +39,7 @@ atj2157-font-transplant = "font_transplant:main"
 atj2157-donor-from-unifont = "make_donor_from_unifont:main"
 atj2157-make-avi = "make_player_avi:main"
 atj2157-vp-check = "mmm_vp_walker_emu:main"
+atj2157-spi-scrambler = "spi_scrambler:main"
 
 [tool.setuptools]
 package-dir = { "" = "tools" }
@@ -51,4 +52,5 @@ py-modules = [
     "make_donor_from_unifont",
     "make_player_avi",
     "mmm_vp_walker_emu",
+    "spi_scrambler",
 ]

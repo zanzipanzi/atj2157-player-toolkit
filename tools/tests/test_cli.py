@@ -37,7 +37,7 @@ def test_every_script_has_a_command():
 
 @pytest.mark.parametrize('name', ['atj2157-lfi', 'atj2157-lfi-replace', 'atj2157-fnt-patch', 'atj2157-fnt-add-ukr',
                                   'atj2157-font-transplant', 'atj2157-donor-from-unifont', 'atj2157-make-avi',
-                                  'atj2157-vp-check'])
+                                  'atj2157-vp-check', 'atj2157-spi-scrambler'])
 def test_entry_point_resolves(name):
     module, _, attr = console_scripts()[name].partition(':')
     if module == 'mmm_vp_walker_emu':
