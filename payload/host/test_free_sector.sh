@@ -1,5 +1,5 @@
 #!/bin/bash
-# test_free_sector.sh - WRITES to one erased, unused sector to prove the write path before real data.
+# test_free_sector.sh: WRITES to one erased, unused sector to prove the write path before real data.
 #
 # Run it on a Linux host inside your actions_flash checkout, next to lib.sh, with the player in ADFU
 # and adfus running. Needs: spiwrite.bin spiread.bin spistat.bin and your two dumps.

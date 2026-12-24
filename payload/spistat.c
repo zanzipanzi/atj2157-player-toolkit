@@ -1,5 +1,5 @@
 /*
- * spistat.c - READ-ONLY SPI-NOR status reader for ATJ2157.
+ * spistat.c: READ-ONLY SPI-NOR status reader for ATJ2157.
  *
  * Runs after adfus (0x118000) via adfus CMD_ADFU_EXEC at 0x11e000.
  * args: ARGS[0]=bank (0..2, default 0). No writes of any kind.

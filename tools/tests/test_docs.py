@@ -53,3 +53,12 @@ def test_translations_have_the_same_structure(name):
         }
     assert shapes['.uk'] == shapes['']
     assert shapes['.ru'] == shapes['']
+
+
+@pytest.mark.parametrize('page', [p for p in PAGES if p.name != 'CODE_OF_CONDUCT.md'], ids=lambda p: str(p.relative_to(ROOT)))
+def test_plain_punctuation(page):
+    """No dashes inside a sentence, no divider lines, no dot separators and no pictograms."""
+    text = re.sub(r'`[^`\n]*`', '``', without_code(page.read_text(encoding='utf-8')))
+    text = re.sub(r'\| - (?=\|)', '| ', text)  # an empty table cell
+    found = re.findall(r'[\u2013\u2014\u00b7\u2022\u2600-\u27bf\U0001f300-\U0001faff]|\S -{1,2} |^-{3,}$', text, flags=re.M)
+    assert not found

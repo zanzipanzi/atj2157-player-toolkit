@@ -1,5 +1,5 @@
 #!/bin/bash
-# dump_spi.sh - READ-ONLY dump of the ATJ2157 SPI NOR flash (payload spiread.bin).
+# dump_spi.sh: READ-ONLY dump of the ATJ2157 SPI NOR flash (payload spiread.bin).
 #
 # Run it on a Linux host inside your actions_flash checkout, next to lib.sh and spiread.bin,
 # with the player in ADFU and adfus running. See docs/reproduce.md, experiment 2.

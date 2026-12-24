@@ -38,6 +38,7 @@ in the technical notes. Open questions are in [TODO.md](TODO.md).
 - The font and checksum code that existed in several tools now exists once.
 - The host scripts were rewritten around a shared `lib.sh`. The new versions ran only on the simulator **(unverified on hardware)**.
 - `payload/README.md`, `CONTRIBUTING.md` and `SECURITY.md` are now in three languages.
+- The documentation is worded more plainly, and the compatibility table has words in place of symbols.
 
 ## 0.3.0 (8 October 2026)
 

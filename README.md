@@ -2,9 +2,9 @@
 
 [![tests](https://github.com/zanzipanzi/atj2157-player-toolkit/actions/workflows/tests.yml/badge.svg)](https://github.com/zanzipanzi/atj2157-player-toolkit/actions/workflows/tests.yml)
 
-Reverse-engineering notes and tools for cheap **Actions ATJ2157** "iPod-nano clone" MP3/MP4 players (ARM Cortex-M4F,
-firmware on SPI NOR or NAND, microSD media). Born from a practical problem: the player could not show Russian text properly
-(letters were drawn in a CJK-width cell) and had no Ukrainian letters; later someone with the same player asked why
+Reverse-engineering notes and tools for cheap Actions ATJ2157 "iPod-nano clone" MP3/MP4 players (ARM Cortex-M4F,
+firmware on SPI NOR or NAND, microSD media). It started with a player that could not show Russian text properly
+(letters were drawn in a CJK-width cell) and had no Ukrainian letters. Later someone with the same player asked why
 no video would open.
 
 **English** | [Українська](README.uk.md) | [Русский](README.ru.md)
@@ -18,7 +18,7 @@ no video would open.
 | Where do I get the tools and fonts? | [Where to get everything](docs/where-to-get.md) |
 | Can I break my player? | [Safety](SAFETY.md) |
 | Which players were tested? | [Compatibility](docs/compatibility.md) |
-| What changed, what is still open? | [Changelog](CHANGELOG.md) · [To do](TODO.md) |
+| What changed, what is still open? | [Changelog](CHANGELOG.md), [to-do list](TODO.md) |
 
 ## Quick start: what do you want to do?
 
@@ -37,35 +37,35 @@ flowchart TD
   U2 --> U3["3. Repeat the experiments on your own dump"]
 ```
 
-- **Fonts:** read [SAFETY.md](SAFETY.md), then do [experiments 0 to 5](docs/reproduce.md).
-- **Video:** [short answer below](#why-the-video-does-not-open-short-answer), details in [technical notes, section 9](docs/technical-notes.md).
+- Fonts: read [SAFETY.md](SAFETY.md), then do [experiments 0 to 5](docs/reproduce.md).
+- Video: [short answer below](#why-the-video-does-not-open-short-answer), details in [technical notes, section 9](docs/technical-notes.md).
 
 ## What is in here
 
 | Part | What it gives you |
 |---|---|
-| [`docs/technical-notes.md`](docs/technical-notes.md) | ADFU service-mode protocol, memory map, boot ROM, SPI controller, **the flash scrambler**, write protection, LFI firmware format, `NEW_M.FNT` font format, video requirements, the second player |
+| [`docs/technical-notes.md`](docs/technical-notes.md) | ADFU service-mode protocol, memory map, boot ROM, SPI controller, the flash scrambler, write protection, LFI firmware format, `NEW_M.FNT` font format, video requirements, the second player |
 | [`docs/reproduce.md`](docs/reproduce.md) | every experiment with its commands, expected result and risk |
 | [`docs/where-to-get.md`](docs/where-to-get.md) | links to every tool and file you need (this repository ships none of them) |
 | [`docs/compatibility.md`](docs/compatibility.md) | which players were tested and what worked |
-| [`payload/`](payload) | C payloads that run on the chip (read / status / guarded write), the shell drivers around them, and a **simulated player** to rehearse on |
+| [`payload/`](payload) | C payloads that run on the chip (read / status / guarded write), the shell drivers around them, and a simulated player to rehearse on |
 | [`tools/lfi_tool.py`](tools/lfi_tool.py), [`lfi_replace.py`](tools/lfi_replace.py) | validate / unpack the firmware directory; replace a same-size file and fix the checksums |
 | [`tools/fnt_patch.py`](tools/fnt_patch.py), [`fnt_add_ukr.py`](tools/fnt_add_ukr.py) | narrow Cyrillic glyphs + Ukrainian `Є І Ї Ґ` in `NEW_M.FNT` without changing the file size |
 | [`tools/spi_scrambler.py`](tools/spi_scrambler.py) | scramble or descramble a flash image offline, or compare the model with your own dumps |
 | [`tools/font_transplant.py`](tools/font_transplant.py) | the same Cyrillic fix for players that use the plain `UNICODE.FON` format |
 | [`tools/make_donor_from_unifont.py`](tools/make_donor_from_unifont.py) | builds the donor font for the two tools above from free GNU Unifont, so no vendor font is needed |
 | [`tools/make_player_avi.py`](tools/make_player_avi.py) | convert any video into the exact AVI (or AMV) layout the player's video module accepts |
-| [`tools/mmm_vp_walker_emu.py`](tools/mmm_vp_walker_emu.py) | run the player's **own** AVI/AMV header parser under the Unicorn CPU emulator on your file |
+| [`tools/mmm_vp_walker_emu.py`](tools/mmm_vp_walker_emu.py) | run the player's AVI/AMV header parser under the Unicorn CPU emulator on your file |
 
-Each release also carries **prebuilt read-only payloads** (`spiid`, `spistat`, `spiread`) with a `SHA256SUMS` file, built by CI
-from this source, so you can dump your flash without installing a compiler. The writing payload (`spiwrite`) is deliberately
-source-only: build it yourself and read what it does.
+Each release also carries prebuilt read-only payloads (`spiid`, `spistat`, `spiread`) with a `SHA256SUMS` file, built by CI
+from this source, so you can dump your flash without installing a compiler. The writing payload (`spiwrite`) is published only
+as source code. Read what it does before you build it.
 
 ## Why the video does not open (short answer)
 
-The player decodes **only MJPEG**, in **AVI** or **AMV**. For AVI the firmware also insists that bytes 342..345 of the file
+The player decodes only MJPEG, in AVI or AMV. For AVI the firmware also requires that bytes 342..345 of the file
 are `AVI1`, i.e. the first JPEG frame starts at byte 336 and carries an `AVI1` marker. ffmpeg's normal AVI does not
-(frame at byte ~10 000, `JFIF` marker), and the player then **silently refuses** the file. `tools/make_player_avi.py`
+(frame at byte ~10 000, `JFIF` marker), and the player then silently refuses the file. `tools/make_player_avi.py`
 re-muxes the streams into the right layout:
 
 ```
@@ -77,10 +77,10 @@ python tools/make_player_avi.py movie.mp4 for_player.amv --format amv --size 160
 Status: this is verified against the firmware's own header parser (emulated) and decodes in ffmpeg, but it has
 **not been tried on a real player yet**. If you have one, please open an issue with the result.
 
-## What is NOT in this repository (on purpose)
+## What is not in this repository
 
 - No firmware, ROM dumps, flash images or unpacked firmware files: they are the vendor's copyrighted code and carry
-  identifiers of one device. Dump **your own** player ([where to get everything](docs/where-to-get.md)).
+  identifiers of one device. Dump your own player ([where to get everything](docs/where-to-get.md)).
 - No donor font. Build a free one from GNU Unifont, or see the other options in [where to get everything](docs/where-to-get.md).
 - No photos or media.
 
@@ -120,7 +120,7 @@ Python 3.10+; for the chip-side parts a Linux host with `arm-none-eabi-gcc` and 
 Two players with the ATJ2157, see [compatibility](docs/compatibility.md):
 
 1. A generic player with GD25Q32 SPI NOR, firmware `1.101.56`, 1.8"-class screen. Everything here was developed on it.
-2. A RUIZU X02 with NAND. It was only **read**. The write tools do not fit it, and **writing to it is not safe**: no hardware key for
+2. A RUIZU X02 with NAND. It was only read. The write tools do not fit it, and **writing to it is not safe**: no hardware key for
    service mode was found.
 
 Everything marked **(unverified)** was not confirmed on hardware. Other units with the same chip may differ.

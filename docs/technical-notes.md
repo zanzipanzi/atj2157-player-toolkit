@@ -1,8 +1,8 @@
 # Technical notes: Actions ATJ2157 "nano clone" players
 
-Measured on two players with the same chip, Actions **ATJ2157** (ARM Cortex-M4F). Sections 1 to 9 describe **player 1**: a
-generic MP3/MP4 player with a **GD25Q32** 4 MiB SPI NOR for the firmware, microSD for media, firmware version string `1.101.56`.
-Section 10 describes **player 2**, a RUIZU X02 with NAND. Other units with the same chip are probably similar, but nothing below
+Measured on two players with the same chip, Actions ATJ2157 (ARM Cortex-M4F). Sections 1 to 9 describe player 1: a
+generic MP3/MP4 player with a GD25Q32 4 MiB SPI NOR for the firmware, microSD for media, firmware version string `1.101.56`.
+Section 10 describes player 2, a RUIZU X02 with NAND. Other units with the same chip are probably similar, but nothing below
 is guaranteed for them. **(unverified)** marks what comes from reading code or documentation and was not confirmed on hardware.
 
 To repeat the measurements, follow [reproduce.md](reproduce.md). Other languages: [Українська](technical-notes.uk.md),
@@ -18,7 +18,7 @@ Kyiv time. The section with the details is in the last column.
 | 7 Oct 2026, 14:49 | 1 | asked the chip in ADFU mode | ATJ2157, not the chip that the label suggested | 1 |
 | 15:39 | 1 | boot ROM and RAM read | 64 KiB of ROM disassembled, flash routines found | 2, 3 |
 | 16:06 to 16:32 | 1 | flash read raw, then with controller bit `0x1000` | raw data is scrambled; the controller descrambles it | 4 |
-| from 16:58 | 1 | write tests | the first "success" was false (protected sector); on a free sector the 512-byte trick gave 0 differences | 4, 5 |
+| from 16:58 | 1 | write tests | the first one passed by mistake (protected sector); on a free sector the 512-byte trick gave 0 differences | 4, 5 |
 | before 17:50 | 1 | search for the hardware ADFU key | centre button + USB. Found before the first firmware write, but after the free-sector tests | 1 |
 | 17:50 | 1 | narrow Russian letters, 2 sectors | the player shows normal Russian text | 7 |
 | 18:17 | 1 | Ukrainian letters, 4 sectors | full read-back: 0 differences below `0x3E0000` | 7 |
@@ -34,17 +34,17 @@ Kyiv time. The section with the details is in the last column.
 
 | Mode | USB id | What you see |
 |---|---|---|
-| normal | `10d6:1101` | mass storage, `ACTIONS USB DISK FOB 2.0`; `lsusb` may call it "D-Wave 2GB MP4 Player / AK1025" (an old database entry with the same id, **not** a chip identification) |
+| normal | `10d6:1101` | mass storage, `ACTIONS USB DISK FOB 2.0`; `lsusb` may call it "D-Wave 2GB MP4 Player / AK1025" (an old database entry with the same id, not a chip identification) |
 | ADFU service mode | `10d6:10d6` | Actions firmware-upgrade protocol, no filesystem |
 
 The only reliable chip identification is the ADFU `adfu_info` answer: bytes `00 'CADFUD' 30 51`, where
 `0x3051` means ATJ2157 (a similar chip, ATJ2127, answers differently). A web search by label predicted the
 wrong chip for this unit, so check before you load any code.
 
-**Entering ADFU.** On the tested unit: slider OFF, hold the **centre button**, plug in USB. Software
+To enter ADFU on the tested unit: slider OFF, hold the centre button, plug in USB. Software
 `adfu_reboot` (vendor CDB `0xCC`, then `0xCB 0x21`) works from normal mode too. Leaving ADFU: unplug, slider
 OFF/ON, hold centre+MENU if needed; a software `reset` from ADFU returned to ADFU. A program that hangs in
-service mode can leave the player dead until the battery runs flat, so find the hardware entry key **before**
+service mode can leave the player dead until the battery runs flat, so find the hardware entry key before
 you run anything that writes. **(unverified)** We do not know whether the ROM or the boot record in flash checks the key. The key was
 only tried with working firmware, so it may not help after a damaged boot record.
 
@@ -68,15 +68,15 @@ Addresses used by the payloads in [`payload/`](../payload):
 
 | Region | Address | Use |
 |---|---|---|
-| adfus (server stub) | `0x118000` | loaded with SWITCH; do **not** SWITCH a running adfus again |
+| adfus (server stub) | `0x118000` | loaded with SWITCH; do not SWITCH a running adfus again |
 | payload code | `0x11E000` | entry returns a pointer to `{address, size}` of the result |
-| ARGS | `0x120000` | input words for the payload, up to 7. RESULT overlaps words 4 and 5, so write all of ARGS before **every** run |
+| ARGS | `0x120000` | input words for the payload, up to 7. RESULT overlaps words 4 and 5, so write all of ARGS before every run |
 | RESULT | `0x120010` | `{pointer, size}` |
 | DATA | `0x120100` .. `0x124100` | output buffer (16 KiB) |
 | SRC | `0x121000` | data to be written (overlaps DATA; the write payload only uses the first 56 bytes of DATA) |
 
-`read_mem2` copies through a helper that lands on `0x11E000`, so a payload must be **reloaded before every
-`read_mem2`**. A stale "unexpected status" answer after a failed command is cured by replugging.
+`read_mem2` copies through a helper that lands on `0x11E000`, so a payload must be reloaded before every
+`read_mem2`. A stale "unexpected status" answer after a failed command is cured by replugging.
 
 <p align="center">
 <picture>
@@ -91,7 +91,7 @@ Build the payloads with `arm-none-eabi-gcc -march=armv7-m -mthumb` (without the 
 
 ## 3. Boot ROM
 
-The 64 KiB mask ROM sits at address 0 and is **not** readable with plain `read_mem`; `read_mem2` through adfus
+The 64 KiB mask ROM sits at address 0 and is not readable with plain `read_mem`; `read_mem2` through adfus
 can read it. SRAM is `0x100000`..`0x137FFF` (224 KiB). The vector table starts with SP `0x00101B18` and reset
 `0x189`. What the disassembly shows (function addresses are ROM addresses):
 
@@ -99,7 +99,7 @@ can read it. SRAM is `0x100000`..`0x137FFF` (224 KiB). The vector table starts w
   `0x2224` read one 512-byte sector (command `0x0B` + DMA); `0x28D8` watchdog feed.
 - Boot candidates: SPI offsets `0, 0x1000, 0x10000` (table at `0x5364`), card offsets `0, 0x80, 0x100, 0x200`
   (table at `0x5370`).
-- The loader reads 1024 bytes at each candidate offset, first with the descrambler **on**
+- The loader reads 1024 bytes at each candidate offset, first with the descrambler on
   (`ROM_CFG+0x68 = 1`), then off, and accepts a block whose byte 2 is `0xA5` (or `0x5A`) and whose checksum is right (MBREC).
   A live SRAM image at `0x101000` was byte-identical to the descrambled flash sector 0.
 - **(unverified)** A word read from `0xC0020000` selects between NAND, SPI and card branches; the NAND branch
@@ -116,7 +116,7 @@ GD25-family opcodes work: `0x9F` JEDEC id (`C8 40 16`), `0xAB` wake, `0x0B` fast
 registers 1-3, `0x06` write enable, `0x20` 4 KiB erase, `0x02` page program (wraps at 256 bytes), `0x50` volatile
 write-enable, `0x01` write status.
 
-**The flash content is scrambled by the controller.** A raw dump has an entropy of ~7.91 bits per byte and no readable strings.
+The flash content is scrambled by the controller. A raw dump has an entropy of ~7.91 bits per byte and no readable strings.
 
 <p align="center">
 <picture>
@@ -133,7 +133,7 @@ GF(2): `raw = M * plain + c`. An equivalent circuit, the sparsest one found, is 
 
 - start of every block: `state = 0x172EA07A`;
 - for every byte: 8 key bits are parities of fixed register bits (42 taps in total), `raw = plain ^ key`;
-- then the register shifts left, the new bit is `parity(state & 0x82608EDB)`, and **one** bit of data, the parity of plaintext bits
+- then the register shifts left, the new bit is `parity(state & 0x82608EDB)`, and one bit of data, the parity of plaintext bits
   2..5, is added into register bit 1.
 
 The mask is the CRC-32 polynomial without its lowest bit: `0x82608EDB = 0x104C11DB7 >> 1`. The data enters the register, so one
@@ -148,7 +148,7 @@ It is an equivalent form, not necessarily the physical wiring.
 | constants, tap count, effect of one bit, polynomial of each key bit | repeatable without dumps: `tools/tests/test_spi_scrambler.py` |
 | other units use the same constants | **(unverified)**. A block of zeros must start with `91 42 17 dc 0c 9f 1c 09` |
 
-**How it was found.** In October we saw that all 1492 sectors of zeros have one and the same raw form, and that the first key word
+In October we saw that all 1492 sectors of zeros have one and the same raw form, and that the first key word
 of a block takes only 8 values. A linear fit with the previous 8 or 16 ciphertext words failed, and we wrongly concluded that
 simple linear models do not work. In December the same dumps were fitted again without a window, and the fit was exact. The
 window was the mistake: one byte influences the key to the end of its block. The chart shows the rejected October models.
@@ -165,11 +165,11 @@ window was the mistake: one byte influences the key to the end of its block. The
 
 The scripts use the hardware scrambler. It needs no model and no assumptions about other units.
 
-- **Read:** set CTL bit `0x1000`. The ROM does this from the word `ROM_CFG+0x68` (CTL mask `0xF000`).
-- **Write:** set CTL bit `0x2000`, only while the data bytes of the program command are sent. Bit `0x1000` does nothing on a write.
-- **The 512-byte trick.** The scrambler restarts at every command and treats 512 bytes as one stream, but a program command writes
-  at most 256 bytes. So page A (the first 256 bytes) is sent normally, and page B is sent as a **512-byte transfer to the address of
-  page B**: first the bytes of A, then the bytes of B. The page buffer of the flash wraps and keeps the last 256 bytes, which were
+- Read: set CTL bit `0x1000`. The ROM does this from the word `ROM_CFG+0x68` (CTL mask `0xF000`).
+- Write: set CTL bit `0x2000`, only while the data bytes of the program command are sent. Bit `0x1000` does nothing on a write.
+- The 512-byte trick. The scrambler restarts at every command and treats 512 bytes as one stream, but a program command writes
+  at most 256 bytes. So page A (the first 256 bytes) is sent normally, and page B is sent as a 512-byte transfer to the address of
+  page B: first the bytes of A, then the bytes of B. The page buffer of the flash wraps and keeps the last 256 bytes, which were
   scrambled in the right state.
 
 Three experiments on free sector `0x3E3000` proved this (recorded):
@@ -190,11 +190,11 @@ Three experiments on free sector `0x3E3000` proved this (recorded):
 
 ## 5. Write protection
 
-On the tested unit `SR1 = 0x08` (BP1) and `SR2 = 0x40` (CMP): everything **except the top 128 KiB**
+On the tested unit `SR1 = 0x08` (BP1) and `SR2 = 0x40` (CMP): everything except the top 128 KiB
 (`0x3E0000`..`0x3FFFFF`) is write protected. The top area holds the settings the firmware writes by itself.
-A write to a protected sector is silently ignored by the chip: our first test "passed" on sector `0x3DD000`
+A write to a protected sector is silently ignored by the chip: our first test passed by mistake on sector `0x3DD000`,
 because the sector was empty and nothing was written; the only sign was a status-poll counter of 0 for the erase.
-Always use an **independent** success signal (read-back, poll counters).
+Always use an independent success signal (read-back, poll counters).
 
 <p align="center">
 <picture>
@@ -204,7 +204,7 @@ Always use an **independent** success signal (read-back, poll counters).
 <sub>Write protection (SR1 = 0x08, SR2 = 0x40). 1: protected, <code>0x000000</code>-<code>0x3DFFFF</code>; 2: free top 128 KiB (<code>0x3E0000</code>-<code>0x3FFFFF</code>), where the firmware keeps its settings.</sub>
 </p>
 
-Unprotect volatilely: `0x50` (volatile write enable) then `0x01 <SR1> <SR2>` **without** `0x06`, so the
+Unprotect volatilely: `0x50` (volatile write enable) then `0x01 <SR1> <SR2>` without `0x06`, so the
 non-volatile bits are untouched and a power cycle restores the protection. Verify the registers after the change and
 restore them after the write (the payload does both and reports error codes, see `payload/spiwrite.c`).
 After ADFU entry `SR1` may read `0x0A` instead of `0x08`: the ROM leaves WEL set.
@@ -221,7 +221,7 @@ after every write were the original ones.
 <sub>Flash map, one square per 4 KiB sector. 1 boot records; 2 firmware files (LFI); 3 font file <code>NEW_M.FNT</code>; 4 empty; 5 settings (written by the player itself); 6 sectors written in stage 1 (Russian, 2 sectors); 7 sectors added in stage 2 (Ukrainian).</sub>
 </p>
 
-The firmware is a directory of files ("LFI") starting at flash offset `0x11400` and ending at `0x3D8600`
+The firmware is a directory of files, called LFI here, starting at flash offset `0x11400` and ending at `0x3D8600`
 (81 files, ~3.78 MiB).
 
 <p align="center">
@@ -242,14 +242,14 @@ both checksums are plain 16/32-bit sums, so a same-size file can be replaced and
 `0x2810`, 1024 index entries); an index of 1024 entries of 10 bytes (one per 64 code points: `u16` count of glyphs before
 the block, `u64` presence bitmap); 7791 glyph records of 33 bytes sorted by code point; a 417-byte trailer.
 Glyph number = `base + popcount(bitmap bits below the code)`. A record is 32 bytes of 16 rows (`ceil(width/8)` bytes per
-row, MSB left) plus a width byte, which is the **cursor advance**, not the image width.
+row, MSB left) plus a width byte, which is the cursor advance, not the image width.
 
 On the tested unit all Cyrillic glyphs had width 14 (the width of a CJK character), which is why text looked spaced
 out. The fix replaces the 66 records (U+0401, U+0410..U+044F, U+0451) in place with narrow glyphs from the
 `UNICODE.FON` of the AGPTEK A02 (width 5-12, mean 14.00 -> 7.92) and crops four quote glyphs. Ukrainian letters (`Є І Ї Ґ є і ї ґ`) were
 missing: they are added by deleting eight Roman numerals `U+2172..U+2179` and rebuilding the sorted array and
 index, so the file size does not change and the LFI does not move. Tools: [`tools/fnt_patch.py`](../tools/fnt_patch.py),
-[`tools/fnt_add_ukr.py`](../tools/fnt_add_ukr.py). The donor font is **not** included (copyright); see [where-to-get.md](where-to-get.md) for where to find it or how to build a free one.
+[`tools/fnt_add_ukr.py`](../tools/fnt_add_ukr.py). The donor font is not included (copyright); see [where-to-get.md](where-to-get.md) for where to find it or how to build a free one.
 
 <p align="center">
 <picture>
@@ -295,12 +295,12 @@ passes the same checks, but nobody has tried it on a player yet **(unverified)**
 The steps and commands are in [reproduce.md, experiments 4 and 5](reproduce.md#4-write-to-a-free-sector). The protection is built in
 two layers.
 
-- **The script** (`payload/host/apply_font_fix.sh`) requires the flash to equal your dumps, runs a dry run, asks for `yes` before every
+- The script (`payload/host/apply_font_fix.sh`) requires the flash to equal your dumps, runs a dry run, asks for `yes` before every
   sector, writes the LFI head `0x11000` last, reads every sector back and stops at the first difference. An `erase_loops` of 0 counts as a failure.
-- **The payload** (`payload/spiwrite.c`) refuses any address outside its list (`0x11000`, `0xE9000`, `0xEA000`, `0xEE000`) unless a magic argument
+- The payload (`payload/spiwrite.c`) refuses any address outside its list (`0x11000`, `0xE9000`, `0xEA000`, `0xEE000`) unless a magic argument
   is passed, writes exactly one aligned 4 KiB sector, bounds every wait loop and feeds the watchdog. The magic argument never lifts the
   write protection. Only `test_free_sector.sh` passes it, and only for addresses from `0x3E0000` up.
-- **Rollback** writes the **original raw bytes** with the scrambler off. The raw write was proven on a free sector. Rollback was
+- Rollback writes the original raw bytes with the scrambler off. The raw write was proven on a free sector. Rollback was
   **never run on real sectors**.
 
 ## 9. Video
@@ -311,9 +311,9 @@ disassembly and from running its own header parser under emulation ([`tools/mmm_
 - Only two RIFF form types are accepted: `AVI ` and `AMV `. Anything else logs `video format invalid!`.
 - Exactly one video decoder (`mjpeg`), one demuxer (`avi`, which also reads AMV) and one audio plugin (`wave`) are
   registered. No H.264, XviD, DivX or MPEG-4, so changing the codec inside an AVI cannot help.
-- For AVI there is a hard layout test: after reading the first 512 bytes, bytes **342..345 must be `AVI1`**, otherwise
-  the player gives up **silently**. They are the APP0 identifier of the first JPEG frame, which therefore must start at byte
-  **336** with an `AVI1` marker. A minimal AVI with a video stream (strf 40 bytes) and an IMA-ADPCM audio stream
+- For AVI there is a hard layout test: after reading the first 512 bytes, bytes 342..345 must be `AVI1`, otherwise
+  the player gives up silently. They are the APP0 identifier of the first JPEG frame, which therefore must start at byte
+  336 with an `AVI1` marker. A minimal AVI with a video stream (strf 40 bytes) and an IMA-ADPCM audio stream
   (strf 20 bytes) gives exactly 336: 12 + 12 + 64 + (12+64+48) + (12+64+28) + 12 + 8.
 - In our test ffmpeg's default AVI has `JFIF` frames and starts the first frame at byte 9994 (4 KiB `JUNK` blocks, `vprp`,
   `LIST INFO`), so it is rejected. [`tools/make_player_avi.py`](../tools/make_player_avi.py) lets ffmpeg encode MJPEG +
@@ -325,12 +325,12 @@ disassembly and from running its own header parser under emulation ([`tools/mmm_
 
 **Not verified on a real player:** the hardware JPEG decoder's limits, whether the audio plugin takes IMA-ADPCM as in
 WAV or wants the AMV flavour, and how the player treats the zero RIFF/LIST sizes that ffmpeg writes into AMV. The
-converter's result is only known to pass the **firmware's own header parser** (run under emulation) and to be a valid AVI
-for ffmpeg. Reports from real players are very welcome.
+converter's result is only known to pass the firmware's own header parser (run under emulation) and to be a valid AVI
+for ffmpeg. Reports from real players are welcome.
 
 ## 10. The second player: RUIZU X02 with NAND
 
-Read on 24 December 2026, **read only**. Nothing was written to it.
+Read on 24 December 2026, read only. Nothing was written to it.
 
 | What | Result |
 |---|---|
@@ -339,10 +339,10 @@ Read on 24 December 2026, **read only**. Nothing was written to it.
 | Boot ROM | byte-identical to player 1 (read twice, same SHA-256) |
 | SPI NOR | none: `spiid` reports "absent" on all three pin banks |
 | NAND | id `2C 68 04 4A A9`: Micron, 32 Gbit = 4 GiB, pages of 4096 bytes, 256 pages per block. The exact part is unknown |
-| First boot record (MBREC) | 1024 bytes, byte 2 = `0x5A`, checksum correct, **plaintext** |
-| Second boot record (BREC) | copies in blocks 3 and 4. The header has two sizes: `brec_sec` = 90 sectors (46080 bytes, checksum correct) and `brec2_sec` = 171 sectors (87552 bytes). Whether the second one is a separate part or the total is unknown **(unverified)**. Only the first 64 KiB were read: **plaintext**, 0 fingerprints of the scrambler |
+| First boot record (MBREC) | 1024 bytes, byte 2 = `0x5A`, checksum correct, plaintext |
+| Second boot record (BREC) | copies in blocks 3 and 4. The header has two sizes: `brec_sec` = 90 sectors (46080 bytes, checksum correct) and `brec2_sec` = 171 sectors (87552 bytes). Whether the second one is a separate part or the total is unknown **(unverified)**. Only the first 64 KiB were read: plaintext, 0 fingerprints of the scrambler |
 | Firmware (LFI) | not read. BREC contains the strings `check lfi start`, `restore mir_lfi`, `decrypt fail!` |
-| Hardware ADFU key | **not found**: 13 connections with different buttons, all ended in normal mode. ADFU was entered only by the software command |
+| Hardware ADFU key | not found: 13 connections with different buttons, all ended in normal mode. ADFU was entered only by the software command |
 
 What follows from this:
 
@@ -354,7 +354,7 @@ What follows from this:
 ## 11. Credits and references
 
 - [actions_flash](https://github.com/ilyakurdyukov/actions_flash) by Ilya Kurdyukov: the `actions_dump` host tool, ADFU
-  command set and `fwhelper` (LFI) that made all of this possible.
+  command set and `fwhelper` (LFI). This work depends on them.
 - [Rockbox `atjboottool`](https://github.com/Rockbox/rockbox/tree/master/utils/atj2137/atjboottool) for the ATJ boot
   image conventions.
 - [US212A_ATJ2127 SDK sources](https://github.com/malos17713/US212A_ATJ2127) for the `UNICODE.FON` layout (the font format

@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# lib.sh - shared helpers of the host scripts. Source it, do not run it.
+# lib.sh: shared helpers of the host scripts. Source it, do not run it.
 #
 # Everything here talks to the chip through actions_dump. The rules it enforces:
 #   * a payload is loaded again before every run: read_mem2 puts its own copy stub at 0x11E000;
