@@ -18,12 +18,12 @@ Open questions and work, most useful first. Each item says what would settle it.
 - [ ] **Volatile unprotect while WEL is set.** After ADFU entry `SR1` is `0x0A`. Send `0x04` before `0x50`, or prove that it is not needed.
 - [ ] **One flipped bit on the free sector.** Write two blocks that differ in one bit and compare the change with the model.
 
-## Needs the RUIZU, read only
+## Needs the RUIZU X02, read only
 
 - [ ] **Hardware ADFU key.** Not tried yet: plug in the cable while the centre button is held after the slider is switched ON. Until a key is found,
   writing stays forbidden.
 - [ ] **Firmware in NAND.** Read the LFI pages. Is it plaintext? What does `decrypt fail!` refer to?
-- [ ] **Does the RUIZU show Cyrillic correctly?** Which font format does it use?
+- [ ] **Does the RUIZU X02 show Cyrillic correctly?** Which font format does it use?
 - [ ] **Which NAND part it is.** The id gives only the maker and the size.
 
 ## Needs only the dumps or the disassembly

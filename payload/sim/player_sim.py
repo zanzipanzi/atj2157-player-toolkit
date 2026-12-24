@@ -117,7 +117,7 @@ class Chip:
     """ATJ2157 RAM, SPI controller and the ROM functions used by payload/spi_rom.h."""
 
     def __init__(self, flash):
-        self.flash = flash                             # None = no SPI NOR on the board (like the RUIZU unit)
+        self.flash = flash                             # None = no SPI NOR on the board (like the RUIZU X02 unit)
         self.bank = 0
         self.regs = {CTL: 0, STAT: 0x10, LEN: 0}
         self.sent, self.reply, self.key_state = bytearray(), b'', None

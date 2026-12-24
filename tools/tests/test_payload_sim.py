@@ -73,7 +73,7 @@ def test_spiid_with_and_without_spi_flash(chip):
     assert found[2:4] == (0, 0) and list(found[4].to_bytes(4, 'little')[:1]) == [0xC8]
     assert found[9] != 0 and found[15] != 0, 'the flash is on pin bank 0 only'
     absent = words(sim.Chip(None).run(payload('spiid')))
-    assert absent[3] and absent[9] and absent[15], 'no SPI NOR on any bank, as on the RUIZU unit'
+    assert absent[3] and absent[9] and absent[15], 'no SPI NOR on any bank, as on the RUIZU X02 unit'
 
 
 @pytest.mark.parametrize('descramble', [0, 1])

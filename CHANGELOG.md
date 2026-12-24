@@ -13,7 +13,7 @@ in the technical notes. Open questions are in [TODO.md](TODO.md).
 - A simulated player (`payload/sim/`). It runs the real compiled payloads against a model of the SPI controller and the flash, so
   the write and the rollback can be rehearsed without hardware. CI runs it too.
 - `tools/spi_scrambler.py` (command `atj2157-spi-scrambler`): the offline scrambler model (#5).
-- The second player, a RUIZU with NAND: chip, ROM and boot records. It was only read.
+- The second player, a RUIZU X02 with NAND: chip, ROM and boot records. It was only read.
 - A timeline, this changelog and the to-do list, in three languages.
 - Tests for the font and firmware tools, the payloads, the host scripts and the scrambler constants.
 

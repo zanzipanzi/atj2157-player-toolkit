@@ -7,7 +7,7 @@ unusable. Use it on a device you own, and only after you have:
 
 1. **Found the hardware key that enters ADFU service mode and confirmed it works** (on the tested unit: hold the centre
    button while plugging USB with the slider OFF). Without a way back in, a bad write may be unrecoverable. If no key works, **do
-   not write at all**: the software command that enters ADFU needs working firmware. That is the case for the RUIZU we tested.
+   not write at all**: the software command that enters ADFU needs working firmware. That is the case for the RUIZU X02 we tested.
 2. **Made and verified a full backup of the flash** (raw and descrambled) and stored it away from the repository.
 3. **Checked the chip** with `adfu_info`, and the SHA-256 of its boot ROM ([reproduce.md, experiment 1](docs/reproduce.md#1-identify-the-chip)).
    Code meant for another chip or ROM can hang the unit.
@@ -37,7 +37,7 @@ Things to know:
 1. **Знайшли апаратну кнопку входу в сервісний режим ADFU і переконалися, що вона працює** (на перевіреному екземплярі:
    затиснути центральну кнопку й підключити USB при вимикачі в положенні OFF). Без шляху назад невдалий запис може
    виявитися незворотним. Якщо жодна кнопка не працює, **не пишіть зовсім**: програмна команда входу в ADFU потребує живої прошивки.
-   Саме так із перевіреним RUIZU.
+   Саме так із перевіреним RUIZU X02.
 2. **Зробили й перевірили повну копію флешки** (сиру та розшифровану) і зберігаєте її окремо від репозиторію.
 3. **Перевірили чип** командою `adfu_info` і SHA-256 його завантажувального ПЗП ([reproduce.uk.md, дослід 1](docs/reproduce.uk.md#1-упізнати-чип)).
    Код для іншого чипа або ПЗП може «повісити» пристрій.
@@ -67,7 +67,7 @@ Things to know:
 1. **Нашли аппаратную кнопку входа в сервисный режим ADFU и убедились, что она работает** (на проверенном экземпляре:
    зажать центральную кнопку и подключить USB при выключателе в положении OFF). Без пути назад неудачная запись может
    оказаться необратимой. Если ни одна кнопка не работает, **не пишите вообще**: программная команда входа в ADFU требует живой
-   прошивки. Именно так с проверенным RUIZU.
+   прошивки. Именно так с проверенным RUIZU X02.
 2. **Сделали и проверили полную копию флешки** (сырую и расшифрованную) и храните её отдельно от репозитория.
 3. **Проверили чип** командой `adfu_info` и SHA-256 его загрузочного ПЗУ ([reproduce.ru.md, опыт 1](docs/reproduce.ru.md#1-опознать-чип)).
    Код для другого чипа или ПЗУ может «повесить» устройство.

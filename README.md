@@ -120,7 +120,7 @@ Python 3.10+; for the chip-side parts a Linux host with `arm-none-eabi-gcc` and 
 Two players with the ATJ2157, see [compatibility](docs/compatibility.md):
 
 1. A generic player with GD25Q32 SPI NOR, firmware `1.101.56`, 1.8"-class screen. Everything here was developed on it.
-2. A RUIZU with NAND. It was only **read**. The write tools do not fit it, and **writing to it is not safe**: no hardware key for
+2. A RUIZU X02 with NAND. It was only **read**. The write tools do not fit it, and **writing to it is not safe**: no hardware key for
    service mode was found.
 
 Everything marked **(unverified)** was not confirmed on hardware. Other units with the same chip may differ.

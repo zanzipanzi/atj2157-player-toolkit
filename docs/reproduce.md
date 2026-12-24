@@ -16,7 +16,7 @@ Read [SAFETY.md](../SAFETY.md) before experiments 4 and 5: they write to the fla
 | 5 | [Write the new font](#5-write-the-new-font) | yes | **yes** | yes, player 1. Rollback: **never** | on the simulator |
 | 6 | [Convert a video](#6-convert-a-video) | only to play it | no | **not yet** | yes |
 
-Player 1 is the generic player with SPI NOR (October 2026), player 2 is the RUIZU with NAND (December 2026). Experiments
+Player 1 is the generic player with SPI NOR (October 2026), player 2 is the RUIZU X02 with NAND (December 2026). Experiments
 2 to 5 are possible only on a player with **SPI NOR**. **Never write to a player without a hardware ADFU key that you
 have tried yourself.** That rules out player 2.
 

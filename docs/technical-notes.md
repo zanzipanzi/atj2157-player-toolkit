@@ -2,7 +2,7 @@
 
 Measured on two players with the same chip, Actions **ATJ2157** (ARM Cortex-M4F). Sections 1 to 9 describe **player 1**: a
 generic MP3/MP4 player with a **GD25Q32** 4 MiB SPI NOR for the firmware, microSD for media, firmware version string `1.101.56`.
-Section 10 describes **player 2**, a RUIZU with NAND. Other units with the same chip are probably similar, but nothing below
+Section 10 describes **player 2**, a RUIZU X02 with NAND. Other units with the same chip are probably similar, but nothing below
 is guaranteed for them. **(unverified)** marks what comes from reading code or documentation and was not confirmed on hardware.
 
 To repeat the measurements, follow [reproduce.md](reproduce.md). Other languages: [Українська](technical-notes.uk.md),
@@ -24,7 +24,7 @@ Kyiv time. The section with the details is in the last column.
 | 18:17 | 1 | Ukrainian letters, 4 sectors | full read-back: 0 differences below `0x3E0000` | 7 |
 | evening | 1 | video module disassembled and emulated | why ordinary AVI files are refused; converter written | 9 |
 | 8 Oct, 00:11 | - | release v0.1.0 published on GitHub. v0.2.0 and v0.3.0 the same day | | [changelog](../CHANGELOG.md) |
-| 24 Dec, 04:59 | 2 | RUIZU: chip and ROM read | same chip, byte-identical ROM, NAND instead of SPI NOR | 10 |
+| 24 Dec, 04:59 | 2 | RUIZU X02: chip and ROM read | same chip, byte-identical ROM, NAND instead of SPI NOR | 10 |
 | 05:04 to 05:30 | 2 | search for the hardware ADFU key | not found, so **no writes to this player** | 10 |
 | 05:51 to 06:18 | 1 | scrambler recovered offline from the October dumps | exact model of 32 state bits | 4 |
 | 06:00 to 06:02 | 2 | boot records read from NAND | they are not scrambled | 10 |
@@ -328,12 +328,13 @@ WAV or wants the AMV flavour, and how the player treats the zero RIFF/LIST sizes
 converter's result is only known to pass the **firmware's own header parser** (run under emulation) and to be a valid AVI
 for ffmpeg. Reports from real players are very welcome.
 
-## 10. The second player: RUIZU with NAND
+## 10. The second player: RUIZU X02 with NAND
 
 Read on 24 December 2026, **read only**. Nothing was written to it.
 
 | What | Result |
 |---|---|
+| Model | RUIZU X02, from the label on the back. Other units sold under this name may have another chip or flash **(unverified)** |
 | Chip | `adfu_info`: `00 43 41 44 46 55 44 30 51 ...`, ATJ2157 |
 | Boot ROM | byte-identical to player 1 (read twice, same SHA-256) |
 | SPI NOR | none: `spiid` reports "absent" on all three pin banks |
