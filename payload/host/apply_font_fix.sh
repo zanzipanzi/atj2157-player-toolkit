@@ -1,5 +1,5 @@
 #!/bin/bash
-# apply_font_fix.sh - WRITES the changed firmware sectors: guarded, verified, with a rollback mode.
+# apply_font_fix.sh: WRITES the changed firmware sectors: guarded, verified, with a rollback mode.
 #
 # Run it on a Linux host inside your actions_flash checkout, next to lib.sh, with the player in ADFU
 # and adfus running. Needs spiwrite.bin spiread.bin spistat.bin and three 4 MiB images:

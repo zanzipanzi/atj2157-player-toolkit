@@ -1,14 +1,14 @@
 /*
- * spiid.c - READ-ONLY identification of the ATJ2157 on-board SPI-NOR storage.
+ * spiid.c: READ-ONLY identification of the ATJ2157 on-board SPI-NOR storage.
  *
  * Runs after adfus.bin (loaded at 0x118000) via adfus CMD_ADFU_EXEC at 0x11e000.
  * Returns a result pointer {void *addr; unsigned size} (hello.c convention).
  *
- * What it does, per candidate pin bank (0,1,2 - the ROM boot tries all three
+ * What it does, per candidate pin bank (0,1,2: the ROM boot tries all three
  * at func_17ec/func_1b14):
  *   1. rom_spi_init()         (ROM func_1ab4: pins, clock, controller reset)
  *   2. rom_spi_pinmux(bank)   (ROM func_383c: route SPI pins for this bank)
- *   3. wake 0xAB              (release deep power-down - read-only)
+ *   3. wake 0xAB              (release deep power-down, read-only)
  *   4. JEDEC 0x9F read        (capture manufacturer + 2 device-id bytes)
  *   5. rom_spi_read_id(0)     (ROM func_31ac authoritative present/absent)
  * then snapshots the controller registers. No write/erase command is ever

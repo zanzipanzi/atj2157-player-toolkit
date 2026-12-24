@@ -1,5 +1,5 @@
 /*
- * spi_cmd.h - low-level C00A0000 SPI command primitives shared by spistat.c
+ * spi_cmd.h: low-level C00A0000 SPI command primitives shared by spistat.c
  * and spiwrite.c. Mirrors the register choreography of the proven ROM read
  * path (func_31ac @0x31ac, func_2224 @0x2224) and uses the ROM's bounded FIFO
  * wait (func_3c8c @0x3c8c), so timing matches a real boot.

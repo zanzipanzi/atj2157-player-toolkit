@@ -12,12 +12,12 @@ Read [SAFETY.md](../SAFETY.md) before experiments 4 and 5: they write to the fla
 | 1 | [Identify the chip](#1-identify-the-chip) | yes | no | yes, players 1 and 2 | no |
 | 2 | [Read the whole flash](#2-read-the-whole-flash) | yes | no | yes, player 1 | on the simulator |
 | 3 | [Check the scrambler and build the new font](#3-check-the-scrambler-and-build-the-new-font) | only its dumps | no | yes, on the dumps of player 1 | on synthetic data |
-| 4 | [Write to a free sector](#4-write-to-a-free-sector) | yes | **yes** | yes, player 1 | on the simulator |
-| 5 | [Write the new font](#5-write-the-new-font) | yes | **yes** | yes, player 1. Rollback: **never** | on the simulator |
+| 4 | [Write to a free sector](#4-write-to-a-free-sector) | yes | yes | yes, player 1 | on the simulator |
+| 5 | [Write the new font](#5-write-the-new-font) | yes | yes | yes, player 1. Rollback: never | on the simulator |
 | 6 | [Convert a video](#6-convert-a-video) | only to play it | no | **not yet** | yes |
 
 Player 1 is the generic player with SPI NOR (October 2026), player 2 is the RUIZU X02 with NAND (December 2026). Experiments
-2 to 5 are possible only on a player with **SPI NOR**. **Never write to a player without a hardware ADFU key that you
+2 to 5 are possible only on a player with SPI NOR. **Never write to a player without a hardware ADFU key that you
 have tried yourself.** That rules out player 2.
 
 The host scripts were rewritten in December 2026 after an audit. The October versions ran on the real player. The new
@@ -40,7 +40,7 @@ belong to root: `sudo chown "$USER" *.bin`.
 
 ## 0. Rehearsal without a player
 
-**Goal:** see the whole path, including the write and the rollback, before you touch hardware. **Risk:** none.
+Goal: see the whole path, including the write and the rollback, before you touch hardware. Risk: none.
 
 ```
 pip install -r $REPO/requirements.txt
@@ -55,11 +55,11 @@ a simulated player: the real compiled payloads run in a CPU emulator against a m
 The flash image is synthetic and contains no vendor data. `sim_player/commands.log` lists every command that could change
 the flash. The automatic version is `python3 -m pytest $REPO/tools/tests -q`.
 
-**What it proves:** the code does what the notes describe. **What it does not prove:** that a real chip behaves like the model.
+What it proves: the code does what the notes describe. What it does not prove: that a real chip behaves like the model.
 
 ## 1. Identify the chip
 
-**Goal:** make sure that this is an ATJ2157 with the same boot ROM. **Risk:** low, nothing is written to flash.
+Goal: make sure that this is an ATJ2157 with the same boot ROM. Risk: low, nothing is written to flash.
 
 1. Enter ADFU: slider OFF, hold the centre button, plug in USB. `lsusb` must show `10d6:10d6`.
 2. Ask the chip and start the agent:
@@ -83,12 +83,12 @@ the flash. The automatic version is `python3 -m pytest $REPO/tools/tests -q`.
    sudo ./actions_dump chip 2157 simple_exec 0x11e000 spiid.bin -1
    ```
 
-**Recorded result:** both players have this ROM. Player 1 answers `C8 40 16` (GD25Q32) on pin bank 0. Player 2 answers `FF` on
+Recorded result: both players have this ROM. Player 1 answers `C8 40 16` (GD25Q32) on pin bank 0. Player 2 answers `FF` on
 all three banks: it has no SPI NOR, and its NAND id is `2C 68 04 4A A9`. If you see the second picture, stop here.
 
 ## 2. Read the whole flash
 
-**Goal:** a backup, and the data for the next steps. **Risk:** low, read only.
+Goal: a backup, and the data for the next steps. Risk: low, read only.
 
 ```
 sudo F68=0 OUT=dump_raw.bin   ./dump_spi.sh      # bytes as stored on the flash
@@ -96,18 +96,18 @@ sudo F68=1 OUT=dump_plain.bin ./dump_spi.sh      # descrambled by the SPI contro
 python3 $REPO/tools/lfi_tool.py validate dump_plain.bin
 ```
 
-**Expected:** two files of 4194304 bytes. The last command ends with `every checksum OK` (81 files on player 1). Read each
+Expected: two files of 4194304 bytes. The last command ends with `every checksum OK` (81 files on player 1). Read each
 image twice and compare the hashes. Keep the copies in a safe place and **never publish them**.
 
 ## 3. Check the scrambler and build the new font
 
-**Goal:** an offline proof that the scrambler model fits your unit, then a flash image with the new font. **Risk:** none.
+Goal: an offline proof that the scrambler model fits your unit, then a flash image with the new font. Risk: none.
 
 ```
 python3 $REPO/tools/spi_scrambler.py check dump_raw.bin dump_plain.bin
 ```
 
-**Expected:** `match: 4194304 bytes ...`. It was so for all three dumps of player 1. If you have only a raw dump of another
+Expected: `match: 4194304 bytes ...`. It was so for all three dumps of player 1. If you have only a raw dump of another
 unit, look for the fingerprint of a block of zeros. Any hit means the same scrambler with the same constants:
 
 ```
@@ -123,14 +123,14 @@ python3 $REPO/tools/fnt_add_ukr.py ru.FNT       donor.FON uk.FNT       # and Є 
 python3 $REPO/tools/lfi_replace.py dump_plain.bin 0x11400 NEW_M.FNT uk.FNT target_plain.bin
 ```
 
-**Expected:** `all checksums OK`, and the list of sectors for experiment 5. On player 1 that is `0xE9000 0xEA000 0xEE000 0x11000`.
+Expected: `all checksums OK`, and the list of sectors for experiment 5. On player 1 that is `0xE9000 0xEA000 0xEE000 0x11000`.
 With `ru.FNT` alone it is `0xEE000 0x11000`. If you get other sectors, your firmware is different: the whitelist in
 `spiwrite.c` does not fit it, stop here.
 
 ## 4. Write to a free sector
 
-**Goal:** prove on your unit that the erase, the write and the scrambler work, before real data is at stake.
-**Risk:** medium. It writes to one erased 4 KiB sector and erases it again.
+Goal: prove on your unit that the erase, the write and the scrambler work, before real data is at stake.
+Risk: medium. It writes to one erased 4 KiB sector and erases it again.
 
 ```
 sudo ./test_free_sector.sh
@@ -139,12 +139,12 @@ sudo ./test_free_sector.sh
 The default sector is `0x3E3000`. It lies in the top 128 KiB, the only area without write protection on player 1. The
 firmware keeps its settings in the same area, so the script stops if the sector is not completely erased.
 
-**Expected:** four `PASS` lines and `ALL PASS`. `erase_loops` must be greater than 0. The value 0 means that the chip ignored
+Expected: four `PASS` lines and `ALL PASS`. `erase_loops` must be greater than 0. The value 0 means that the chip ignored
 the command, although no error is reported. Recorded on player 1: 3958 polls for the erase, 546 for programming.
 
 ## 5. Write the new font
 
-**Goal:** the new font in the player. **Risk:** high. The hardware ADFU key, the backup and experiment 4 are required.
+Goal: the new font in the player. Risk: high. The hardware ADFU key, the backup and experiment 4 are required.
 
 ```
 export SECTORS="0xE9000 0xEA000 0xEE000 0x11000"           # the list from experiment 3
@@ -152,14 +152,14 @@ sudo SECTORS="$SECTORS" DRY=1 ./apply_font_fix.sh          # every check, no wri
 sudo SECTORS="$SECTORS" ./apply_font_fix.sh                # asks for "yes" before each sector
 ```
 
-**Expected:** `verified: descrambled read-back == target` for every sector. Then, still in ADFU, compare the whole flash:
+Expected: `verified: descrambled read-back == target` for every sector. Then, still in ADFU, compare the whole flash:
 
 ```
 sudo F68=1 OUT=after_plain.bin ./dump_spi.sh
 cmp -n $((0x3E0000)) after_plain.bin target_plain.bin && echo SAME
 ```
 
-Unplug the cable, move the slider OFF and ON. **Recorded on player 1:** 2 sectors for the Russian letters, then 4 for the
+Unplug the cable, move the slider OFF and ON. Recorded on player 1: 2 sectors for the Russian letters, then 4 for the
 Ukrainian ones, 0 differences below `0x3E0000`, the player starts and shows both alphabets.
 
 If the script stops after the first real write, do not switch the player off. The script prints the rollback command:
@@ -173,21 +173,21 @@ has **never been run on the real sectors**.
 
 ## 6. Convert a video
 
-**Goal:** a file that the player's video module accepts. **Risk:** none.
+Goal: a file that the player's video module accepts. Risk: none.
 
 ```
 python3 $REPO/tools/make_player_avi.py movie.mp4 for_player.avi --size 160x128 --fps 15
 python3 $REPO/tools/make_player_avi.py movie.mp4 for_player.amv --format amv --size 160x112
 ```
 
-**Expected:** `passes the layout checks`. For AVI, bytes 342..345 are `AVI1`. To run the header parser from your own firmware too:
+Expected: `passes the layout checks`. For AVI, bytes 342..345 are `AVI1`. To run the header parser from your own firmware too:
 
 ```
 export MMM_VP_AL=fw/MMM_VP.AL                               # extracted in experiment 3
 python3 $REPO/tools/mmm_vp_walker_emu.py for_player.avi
 ```
 
-**Status:** the files pass the parser of the real firmware in the emulator (recorded in October) and play in ffmpeg. Nobody has tried
+Status: the files pass the parser of the real firmware in the emulator (recorded in October) and play in ffmpeg. Nobody has tried
 them on a real player yet. Please [report the result](https://github.com/zanzipanzi/atj2157-player-toolkit/issues/new?template=hardware-report.yml).
 
 ## When something goes wrong

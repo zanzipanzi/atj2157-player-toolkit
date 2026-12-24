@@ -2,7 +2,7 @@
 """Patch NEW_M.FNT (vendor font of this ATJ2157 player) with narrow Cyrillic from a donor UNICODE.FON.
 
 NEW_M.FNT layout (reversed 2026-10-07 from this unit's dump):
-  header 0x2810 bytes ("FNT\\x05", sparse index - not needed here), then 33-byte glyph records
+  header 0x2810 bytes ("FNT\\x05", sparse index, not needed here), then 33-byte glyph records
   sorted by Unicode code point (only code points present in the font). Record = 32 bytes of
   16 rows (ceil(w/8) bytes each, MSB = left) + 1 width byte.
   Verified by rendering: record 222 = U+0401 'Ё', 223..254 = U+0410..U+042F, 255..286 =
@@ -37,7 +37,7 @@ def patch(original, donor):
     for idx, cp in CYRILLIC:
         old = fnt[DATA + idx * REC:DATA + (idx + 1) * REC]
         if old[32] != 14:
-            raise ValueError('record %d (U+%04X) has width %d, expected the vendor 14 - layout mismatch' % (idx, cp, old[32]))
+            raise ValueError('record %d (U+%04X) has width %d, expected the vendor 14: layout mismatch' % (idx, cp, old[32]))
         new = donor[cp * REC:(cp + 1) * REC]
         if not any(new[:32]) or not 1 <= new[32] <= 16:
             raise ValueError('the donor has no glyph for U+%04X' % cp)

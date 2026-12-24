@@ -1,5 +1,5 @@
 /*
- * spiread.c - READ-ONLY bulk read of the ATJ2157 on-board SPI-NOR storage.
+ * spiread.c: READ-ONLY bulk read of the ATJ2157 on-board SPI-NOR storage.
  *
  * Runs after adfus.bin via adfus CMD_ADFU_EXEC at 0x11e000.
  *
@@ -15,7 +15,7 @@
  *
  * It reads by CALLING the ROM boot read routine func_2224 (0x0B fast read,
  * 24-bit address, DMA ch1, bounded completion wait) one 512-byte sector at a
- * time - the exact code a real boot uses. READ-ONLY: only 0xAB (wake) and
+ * time, the exact code a real boot uses. READ-ONLY: only 0xAB (wake) and
  * 0x0B (fast read, inside func_2224) touch the device. No WREN/erase/program.
  *
  * Returns {addr=DATA, size=len}.

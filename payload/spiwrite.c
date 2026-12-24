@@ -1,5 +1,5 @@
 /*
- * spiwrite.c - GUARDED, bounded SPI-NOR 4 KiB sector writer for ATJ2157.
+ * spiwrite.c: GUARDED, bounded SPI-NOR 4 KiB sector writer for ATJ2157.
  *
  * Runs after adfus (0x118000) via adfus CMD_ADFU_EXEC at 0x11e000.
  *

@@ -1,7 +1,7 @@
 # Where to get everything you need
 
-This repository contains **no firmware, no vendor code and no fonts**. Everything below is either free software you
-install yourself, or something you take from **your own player**. Other languages: [Українська](where-to-get.uk.md),
+This repository contains no firmware, no vendor code and no fonts. Everything below is either free software you
+install yourself, or something you take from your own player. Other languages: [Українська](where-to-get.uk.md),
 [Русский](where-to-get.ru.md). This page only lists the sources. The steps are in
 [reproduce.md](reproduce.md).
 
@@ -12,9 +12,9 @@ install yourself, or something you take from **your own player**. Other language
 | `actions_dump` + `adfus.bin` | talking to the chip over USB | https://github.com/ilyakurdyukov/actions_flash (build it yourself, see below) |
 | `arm-none-eabi-gcc` | building `payload/` | `apt install gcc-arm-none-eabi` or https://developer.arm.com/downloads/-/arm-gnu-toolchain-downloads |
 | a Linux host with USB | everything that touches the chip | `actions_dump` is a Linux tool (libusb): https://libusb.info/ |
-| your firmware dump | `lfi_tool.py`, font patches | you read it from **your** player: [reproduce.md, experiment 2](reproduce.md#2-read-the-whole-flash) |
+| your firmware dump | `lfi_tool.py`, font patches | you read it from your player: [reproduce.md, experiment 2](reproduce.md#2-read-the-whole-flash) |
 | a donor font | Cyrillic / Ukrainian font patch | build a free one from GNU Unifont (recommended), or see the options below |
-| `MMM_VP.AL` | only the optional emulator check | extracted from **your** firmware dump (below) |
+| `MMM_VP.AL` | only the optional emulator check | extracted from your firmware dump (below) |
 
 ## 1. `actions_dump` and `adfus.bin`
 
@@ -33,10 +33,10 @@ For a player with NAND the version matters: a build from commit `0a7d9cf` ran `d
 
 ## 2. A donor font
 
-The patch tools copy Cyrillic glyphs from a "donor" font file (65536 records of 33 bytes, the Actions `UNICODE.FON`
+The patch tools copy Cyrillic glyphs from a donor font file (65536 records of 33 bytes, the Actions `UNICODE.FON`
 layout). Three ways to get one, best first:
 
-**a) Build a free donor from GNU Unifont (recommended: nothing proprietary involved).**
+a) Build a free donor from GNU Unifont (recommended, no proprietary files needed).
 Unifont is free software (SIL Open Font License 1.1 or GPL 2+ with the font embedding exception) and covers the whole
 Cyrillic block including `Є І Ї Ґ`.
 
@@ -49,16 +49,16 @@ The letters are 8x16 and a bit wider and rounder than the original Actions font;
 columns trimmed). `--mono` keeps a fixed 8 px advance. The preview PNG only shows Cyrillic (spaces and punctuation come from
 the player's own font, so words look glued in this preview).
 
-**b) The stock Actions SDK font.** The `UNICODE.FON` of the Actions SDK is what the AGPTEK A02 firmware ships too; we checked
+b) The stock Actions SDK font. The `UNICODE.FON` of the Actions SDK is what the AGPTEK A02 firmware ships too; we checked
 that both files are byte-identical (2 162 688 bytes, SHA-256
 `4ebc2bed57ac29ab145c11455d4a5ae67a4bce7aae07cfd14676b4ffbadb1c85`). It is available in a public third-party repository
 that contains Actions' SDK sources:
 https://github.com/malos17713/US212A_ATJ2127/tree/master/case/fwpkg/font (raw file:
 `https://raw.githubusercontent.com/malos17713/US212A_ATJ2127/master/case/fwpkg/font/UNICODE.FON`).
-**We do not host or endorse that repository**; its legal status is not ours to judge, so check what is allowed where you live,
+We do not host or endorse that repository; we cannot judge its legal status, so check what is allowed where you live,
 or prefer option (a). Verify the download with `sha256sum UNICODE.FON`.
 
-**c) From another Actions player's firmware.** Extract `UNICODE.FON` from that player's own firmware dump with
+c) From another Actions player's firmware. Extract `UNICODE.FON` from that player's own firmware dump with
 `python tools/lfi_tool.py extract dump_plain.bin out/`. The AGPTEK A02 (also an ATJ2157) is documented, with tooling that
 downloads its official update and verifies it by hash, in https://github.com/TheWirelessPhoenix/a02-os (see its
 `docs/FLASH-INSTALL.md`).
@@ -68,12 +68,12 @@ was made with donor (b). The Unifont donor passes every check of the tools, but 
 
 ## 3. `MMM_VP.AL` (optional)
 
-Only `tools/mmm_vp_walker_emu.py` (and the extra check inside `make_player_avi.py`) needs the player's video module. Take it from **your**
+Only `tools/mmm_vp_walker_emu.py` (and the extra check inside `make_player_avi.py`) needs the player's video module. Take it from your
 dump with `lfi_tool.py extract` and set `MMM_VP_AL` to its path, see
 [reproduce.md, experiment 6](reproduce.md#6-convert-a-video). In Windows PowerShell: `$env:MMM_VP_AL = "fw\MMM_VP.AL"`. Without it
 the converter still works and says that the firmware-parser check was skipped.
 
-## 4. Related projects worth knowing
+## 4. Related projects
 
 - [actions_flash](https://github.com/ilyakurdyukov/actions_flash): `actions_dump`, the ADFU command set, `fwhelper` for LFI images.
 - [a02-os](https://github.com/TheWirelessPhoenix/a02-os) (MIT): an open replacement OS for the AGPTEK A02 (ATJ2157) with documented flash

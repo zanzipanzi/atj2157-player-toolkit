@@ -1,5 +1,5 @@
 /*
- * spi_rom.h - ATJ2157 boot-ROM SPI-NOR driver, addresses and helpers.
+ * spi_rom.h: ATJ2157 boot-ROM SPI-NOR driver, addresses and helpers.
  *
  * All facts below are taken from static analysis of rom.bin (reset=0x189).
  * The on-board firmware storage is SPI NOR on controller base 0xC00A0000.
