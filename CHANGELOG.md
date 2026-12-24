@@ -5,7 +5,17 @@
 What changed in this repository, newest first. The history of the research itself is the [timeline](docs/technical-notes.md#timeline)
 in the technical notes. Open questions are in [TODO.md](TODO.md).
 
-## Unreleased (since 24 December 2026)
+## 0.4.0 (December 2026)
+
+All experiments are now described on one page, and reading, writing and rollback can be rehearsed on a simulated player first. The flash
+scrambler has an offline model that reproduces all three dumps of player 1. The scripts that write to the flash were checked, corrected and rewritten.
+
+### Not checked on a real player
+
+- The rewritten host scripts, including the write and the rollback, ran only on the simulator **(unverified on hardware)**. The new font was
+  written to player 1 in October with the older versions.
+- Rollback has **never been run on the real sectors** of a player, with the old scripts or the new ones.
+- Nobody has tried the files of the video converter or the font built from Unifont on a player **(unverified)**.
 
 ### Added
 
@@ -36,7 +46,7 @@ in the technical notes. Open questions are in [TODO.md](TODO.md).
 
 - Repeated instructions are merged. Steps are only in `reproduce.md`, sources only in `where-to-get.md`, facts only in the technical notes.
 - The font and checksum code that existed in several tools now exists once.
-- The host scripts were rewritten around a shared `lib.sh`. The new versions ran only on the simulator **(unverified on hardware)**.
+- The host scripts were rewritten around a shared `lib.sh`. Replace the scripts from 0.3.0 and earlier: they have the errors listed above.
 - `payload/README.md`, `CONTRIBUTING.md` and `SECURITY.md` are now in three languages.
 - The documentation is worded more plainly, and the compatibility table has words in place of symbols.
 

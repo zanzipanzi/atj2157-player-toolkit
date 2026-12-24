@@ -35,5 +35,4 @@ Open questions and work, most useful first. Each item says what would settle it.
 
 ## Needs only this repository
 
-- [ ] Release with the changes since 0.3.0.
 - [ ] Chart scripts. The pictures in `docs/img` were made by scripts that are not in the repository, so they cannot be rebuilt.

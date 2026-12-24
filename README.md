@@ -106,7 +106,7 @@ pipx install "atj2157-player-toolkit[emulator] @ git+https://github.com/zanzipan
 | `atj2157-donor-from-unifont` | `tools/make_donor_from_unifont.py` |
 | `atj2157-make-avi` | `tools/make_player_avi.py` |
 | `atj2157-vp-check` | `tools/mmm_vp_walker_emu.py` |
-| `atj2157-spi-scrambler` | `tools/spi_scrambler.py` (after v0.3.0) |
+| `atj2157-spi-scrambler` | `tools/spi_scrambler.py` |
 
 The package is not published on PyPI. The chip programs in `payload/` are not part of it (they need a C cross-compiler): use the prebuilt read-only ones attached to each release.
 
@@ -122,6 +122,8 @@ Two players with the ATJ2157, see [compatibility](docs/compatibility.md):
 1. A generic player with GD25Q32 SPI NOR, firmware `1.101.56`, 1.8"-class screen. Everything here was developed on it.
 2. A RUIZU X02 with NAND. It was only read. The write tools do not fit it, and **writing to it is not safe**: no hardware key for
    service mode was found.
+
+The scripts that write to the flash and roll it back were rewritten for 0.4.0 and ran only on the simulated player **(unverified on hardware)**.
 
 Everything marked **(unverified)** was not confirmed on hardware. Other units with the same chip may differ.
 

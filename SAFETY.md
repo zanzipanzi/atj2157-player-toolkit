@@ -20,6 +20,8 @@ Things to know:
 
 - We tried the ADFU key only with working firmware. It is not known whether the ROM or the boot record in flash checks it, so the key
   may not help after a damaged boot record **(unverified)**. The scripts never write the boot record.
+- The scripts that write to the flash and roll it back were rewritten for 0.4.0 and ran only on the simulated player **(unverified on
+  hardware)**.
 - Rehearse the whole procedure on the [simulated player](docs/reproduce.md#0-rehearsal-without-a-player) first.
 - The rollback path writes the original raw bytes back. Roll back every sector that was changed, not only the last one. It has been proven only on a free sector, **never on the real
   sectors** of the tested unit.
@@ -50,6 +52,7 @@ Things to know:
 
 - Кнопку ADFU ми пробували лише з робочою прошивкою. Невідомо, хто її перевіряє, ПЗП чи завантажувальний запис на флешці, тому за
   пошкодженого завантажувального запису вона може не допомогти **(unverified)**. Скрипти ніколи не пишуть завантажувальний запис.
+- Скрипти запису й відкату переписано для 0.4.0, вони запускалися лише на симуляторі плеєра **(unverified: на залізі не перевірені)**.
 - Спершу прорепетируйте все на [симуляторі плеєра](docs/reproduce.uk.md#0-репетиція-без-плеєра).
 - Відкат записує вихідні сирі байти назад. Відкочуйте кожен змінений сектор, а не лише останній. Перевірений лише на вільному секторі, **на справжніх секторах не запускався
   жодного разу**.
@@ -80,6 +83,7 @@ Things to know:
 
 - Кнопку ADFU мы пробовали только с рабочей прошивкой. Неизвестно, кто её проверяет, ПЗУ или загрузочная запись на флешке, поэтому при
   испорченной загрузочной записи она может не помочь **(unverified)**. Скрипты никогда не пишут загрузочную запись.
+- Скрипты записи и отката переписаны для 0.4.0, они запускались только на симуляторе плеера **(unverified: на железе не проверены)**.
 - Сначала прорепетируйте всё на [симуляторе плеера](docs/reproduce.ru.md#0-репетиция-без-плеера).
 - Откат записывает исходные сырые байты обратно. Откатывайте каждый изменённый сектор, а не только последний. Проверен только на свободном секторе, на настоящих секторах не
   запускался ни разу.

@@ -62,3 +62,10 @@ def test_plain_punctuation(page):
     text = re.sub(r'\| - (?=\|)', '| ', text)  # an empty table cell
     found = re.findall(r'[\u2013\u2014\u00b7\u2022\u2600-\u27bf\U0001f300-\U0001faff]|\S -{1,2} |^-{3,}$', text, flags=re.M)
     assert not found
+
+
+@pytest.mark.parametrize('page', ['CHANGELOG.md', 'CHANGELOG.uk.md', 'CHANGELOG.ru.md'])
+def test_changelog_starts_with_the_package_version(page):
+    version = re.search(r'^version = "(.+)"$', (ROOT / 'pyproject.toml').read_text(encoding='utf-8'), flags=re.M).group(1)
+    newest = re.search(r'^## (\S+)', (ROOT / page).read_text(encoding='utf-8'), flags=re.M).group(1)
+    assert newest == version
