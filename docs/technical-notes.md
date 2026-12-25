@@ -240,6 +240,9 @@ registers while WEL is set is not known. So since version 0.5.0 the payload send
 WEL is still set, it changes nothing and returns error 7. **(unverified)** This version ran only on the simulator. The October version
 worked without `0x04`, and the recorded values after every write were the original ones.
 
+A busy flash ignores every command except status reads. So after an erase or a write that takes too long, the payload stops, waits once
+more and only then restores the protection. If that fails, bit 2 of the word `faults` is set and the scripts print a warning.
+
 The boot code helps too: on every start BREC compares the registers with SR1 = `0x08` and SR2 = `0x40`. If the protection bits are missing, it writes
 them back to the non-volatile copy (read from the code and seen in the emulator, **(unverified)** on a player).
 

@@ -76,10 +76,14 @@ status_word(){ word wstat.bin "$1"; }
 
 show_status(){
   local w; read -r -a w <<< "$(od -An -v -tu4 -w56 wstat.bin)"
-  printf '    err=%#x erase_loops=%d prog_loops=%d bytes=%d timeouts=%d\n' \
+  printf '    err=%#x erase_loops=%d prog_loops=%d bytes=%d faults=%d\n' \
     "${w[1]}" "${w[4]}" "${w[5]}" "${w[6]}" "${w[7]}"
   printf '    SR1 before=%#x after=%#x | during the write SR1=%#x SR2=%#x | restored SR1=%#x SR2=%#x\n' \
     "${w[2]}" "${w[3]}" "${w[10]}" "${w[11]}" "${w[12]}" "${w[13]}"
+  if ((w[7] & 4)); then
+    echo "    WARNING: the write protection is still off. A power cycle should bring it back, but first finish the write"
+    echo "    or the rollback: a half written sector must not meet a restart."
+  fi
 }
 
 # wrote_ok: true only if spiwrite reported no error AND the erase really started.

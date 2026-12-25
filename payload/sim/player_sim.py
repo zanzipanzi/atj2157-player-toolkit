@@ -19,8 +19,12 @@ usage as actions_dump (state is kept in the directory $SIM_DIR):
   player_sim.py adfu_info                             print the chip id
   player_sim.py chip 2157 <command> ...               the actions_dump commands the host scripts use:
       simple_switch, write_mem, exec_ret, read_mem2, simple_exec
-  SIM_FAIL=<command> makes that command fail, to rehearse a lost USB connection; SIM_FAIL=<command>:3 only the third
-  time it is used. SIM_FLIP=read_mem2:3 changes one bit in the third answer, to rehearse a bad read.
+Faults to rehearse; <command>:3 means only the third time the command is used:
+  SIM_FAIL=<command>              lost USB connection: the command fails
+  SIM_SILENT=<command>            the command and the ones after it do nothing, but the exit code is 0. The real
+                                  actions_dump does this after `unexpected status` or `unexpected response`
+  SIM_SHORT=read_mem2:3           the answer is cut in half
+  SIM_FLIP=read_mem2:3:12:0x40    bad read: XOR byte 12 with 0x40 (default: the middle byte with 1)
 """
 import json
 import os
@@ -47,6 +51,8 @@ CTL_FIFO_RESET, CTL_TX_SCRAMBLE = 0x8, 0x2000
 CFG_DESCRAMBLE = 0x100034 + 0x68
 WIP, WEL = 0x01, 0x02
 BUSY_POLLS = 3
+READ_STATUS = {0x05, 0x35, 0x15}
+READ_ONLY = READ_STATUS | {0x9F, 0xAB, 0x03, 0x0B}     # commands that change nothing on the flash
 ATJ2157 = 0x3051
 NORMAL_ID, ADFU_ID = '10d6:1101', '10d6:10d6'
 ROM = (b'simulated boot ROM, not the vendor one. ' * 1639)[:0x10000]
@@ -71,8 +77,9 @@ class Flash:
         self.wel_sticks_after = None                   # fault: after this opcode WEL is set and cannot be cleared
         self.wel_stuck = False
         self.nonvolatile_writes = 0
-        self.busy = 0
-        self.log = []                                  # every state-changing opcode, with its address
+        self.busy = 0                                  # status polls until the last erase or program is done
+        self.busy_polls = {0x20: BUSY_POLLS, 0x02: BUSY_POLLS}
+        self.log = []                                  # every opcode that is not READ_ONLY, with its address
 
     def power_cycle(self):
         self.volatile = list(self.nonvolatile)
@@ -87,6 +94,8 @@ class Flash:
 
     def answer(self, opcode):
         """Bytes the flash returns after an opcode."""
+        if self.busy and opcode not in READ_STATUS:
+            return b''
         if opcode == 0x9F:
             return self.jedec
         if opcode == 0x05:
@@ -98,6 +107,10 @@ class Flash:
     def execute(self, sent):
         """Carry out a finished command (opcode and everything sent after it)."""
         opcode, body = sent[0], sent[1:]
+        if opcode not in READ_ONLY:
+            self.log.append((opcode, int.from_bytes(body[:3], 'big') if opcode in (0x20, 0x02) else None))
+        if self.busy:
+            return                                     # erase or program is running: only status reads work
         if opcode == 0x06:
             self.wel = True
         elif opcode == 0x04:
@@ -108,8 +121,6 @@ class Flash:
             self._write_status(body[:2])
         elif opcode in (0x20, 0x02):
             self._modify(opcode, int.from_bytes(body[:3], 'big'), body[3:])
-        if opcode in (0x01, 0x04, 0x06, 0x50, 0x20, 0x02):
-            self.log.append((opcode, int.from_bytes(body[:3], 'big') if opcode in (0x20, 0x02) else None))
         if opcode == self.wel_sticks_after:
             self.wel = self.wel_stuck = True
 
@@ -137,7 +148,7 @@ class Flash:
                 page[(addr & ~0xFF) | (addr + i & 0xFF)] = value
             for position, value in page.items():
                 self.data[position] &= value           # programming can only clear bits
-        self.busy = BUSY_POLLS
+        self.busy = self.busy_polls[opcode]
         self._clear_wel()
 
 
@@ -242,7 +253,7 @@ class Chip:
     def _rom_read_sector(self, addr, size, buffer):
         self._finish_command()
         data = b'\xff' * size
-        if self._present():
+        if self._present() and not self.flash.busy:
             start = addr % self.flash.size             # the flash ignores higher address bits
             data = bytes(self.flash.data[start:start + size])
         if self.read_ram(CFG_DESCRAMBLE, 1) != b'\0':
@@ -259,9 +270,9 @@ class Player:
         self.uses = dict(uses or {})                   # how many times every command was used
 
     def _planned(self, variable, command):
-        """True if $SIM_FAIL or $SIM_FLIP names this use of the command: 'read_mem2' or 'read_mem2:3'."""
-        name, _, number = os.environ.get(variable, '').partition(':')
-        return name == command and (not number or int(number) == self.uses[command])
+        """The rest of the fault description if this use of the command has the fault, else None. See the docstring."""
+        name, number, *rest = os.environ.get(variable, '').split(':') + ['']
+        return rest if name == command and (not number or int(number) == self.uses[command]) else None
 
     def command(self, words, usb_id=ADFU_ID):
         """Run one command from the front of the list `words` and remove it."""
@@ -269,8 +280,12 @@ class Player:
             sys.exit('libusb_open_device failed')
         name = words.pop(0)
         self.uses[name] = self.uses.get(name, 0) + 1
-        if self._planned('SIM_FAIL', name):
+        if self._planned('SIM_FAIL', name) is not None:
             sys.exit('simulated USB failure in %s' % name)
+        if self._planned('SIM_SILENT', name) is not None:
+            print('unexpected status', file=sys.stderr)
+            words.clear()
+            return
         function = getattr(self, '_' + name, None) if name in COMMANDS else None
         if function is None:
             sys.exit('player_sim: unknown command %s' % name)
@@ -306,8 +321,13 @@ class Player:
 
     def _read_mem2(self, addr, size, path):
         data = bytearray(self.chip.read_ram(int(addr, 0), int(size, 0)))
-        if self._planned('SIM_FLIP', 'read_mem2'):
-            data[len(data) // 2] ^= 1
+        flip = self._planned('SIM_FLIP', 'read_mem2')
+        if flip is not None:
+            values = [int(text, 0) for text in flip if text]
+            offset, mask = values + [len(data) // 2, 1][len(values):]
+            data[offset] ^= mask
+        if self._planned('SIM_SHORT', 'read_mem2') is not None:
+            del data[len(data) // 2:]
         Path(path).write_bytes(data)
         self.chip.write_ram(CODE, b'\0' * 64)          # the real one puts its copy stub over the payload
 
