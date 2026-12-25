@@ -28,6 +28,7 @@ from lfi_tool import MAGIC, sum16, sum32  # noqa: E402
 LFI, LFI_END = 0x11400, 0x3D8600
 FONT_OFFSET, FONT_SIZE_BYTES, FONT_ENTRY, FILES = 0xD8800, 267776, 40, 81
 GLYPHS = 7791
+FILLS_THE_CELL = (0x2014, 0x2026, 0x2116)               # dash, ellipsis, numero: cropping cannot narrow them
 
 
 def box(code, width):
@@ -38,12 +39,18 @@ def box(code, width):
     return pack(width, rows)
 
 
+def full_box():
+    """One blank column on each side of the 14 px cell, so crop() has nothing to remove."""
+    return pack(14, [0x1FFE if 4 <= y < 14 else 0 for y in range(16)])
+
+
 def font_codes():
     """7791 code points in the order found in the real font around the letters (record 222 = U+0401 and so on)."""
     low = list(range(0x20, 0x20 + 222))
     cyrillic = [0x401] + list(range(0x410, 0x450)) + [0x451]
-    middle = [0x2014, 0x2016, 0x2018, 0x2019, 0x201C, 0x201D, 0x2026] + list(range(0x2030, 0x2030 + 20))
-    roman = list(range(0x2170, 0x217A))
+    middle = [0x2014, 0x2016, 0x2018, 0x2019, 0x201C, 0x201D, 0x2026, 0x2030, 0x2032, 0x2033, 0x203B, 0x207F, 0x20A7,
+              0x2103, 0x2116]
+    roman = list(range(0x2160, 0x216C)) + list(range(0x2170, 0x217A))
     codes = low + cyrillic + middle + roman
     return codes + list(range(0x4E00, 0x4E00 + GLYPHS - len(codes)))
 
@@ -51,7 +58,8 @@ def font_codes():
 def make_font():
     """NEW_M.FNT look-alike: the real header, index and record format, 14 px cells, generated pictures."""
     header = b'FNT\x05' + bytes([14, 16, 0x10, 0, 1, 1]) + struct.pack('<HHH', REC, fnt_add_ukr.DATA, 1024)
-    font = fnt_add_ukr.build(header, {code: box(code, 14) for code in font_codes()})
+    font = fnt_add_ukr.build(header, {code: full_box() if code in FILLS_THE_CELL else box(code, 14)
+                                      for code in font_codes()})
     return font + bytes(FONT_SIZE_BYTES - len(font))
 
 
