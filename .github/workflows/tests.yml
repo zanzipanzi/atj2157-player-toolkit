@@ -47,7 +47,7 @@ jobs:
           exit 1
       - run: make -C payload
       - run: sha256sum payload/*.bin
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
           cache: pip
@@ -55,7 +55,7 @@ jobs:
       - name: Run the payloads and the host scripts against the simulated player
         env:
           SIM_REQUIRED: "1"
-        run: python -m pytest tools/tests/test_payload_sim.py -q
+        run: python -m pytest tools/tests/test_payload_sim.py tools/tests/test_check_player.py -q
       - name: Lint the host scripts
         run: cd payload/host && shellcheck -x ./*.sh
 
