@@ -18,10 +18,12 @@ unusable. Use it on a device you own, and only after you have:
 
 Things to know:
 
-- We tried the ADFU key only with working firmware. It is not known whether the ROM or the boot record in flash checks it, so the key
-  may not help after a damaged boot record **(unverified)**. The scripts never write the boot record.
-- The scripts that write to the flash and roll it back were rewritten for 0.4.0 and ran only on the simulated player **(unverified on
-  hardware)**.
+- We tried the ADFU key only with working firmware. The second boot record in flash checks it, not the ROM
+  ([details](docs/technical-notes.md#where-the-adfu-key-is-checked)). In an emulator an erased boot record, or one with a changed bit, starts ADFU
+  without the key. Nobody has tried this on a player **(unverified)**. The scripts never write the boot record.
+- The scripts that write to the flash and roll it back were rewritten for 0.4.0, and `spiwrite.c` was changed for 0.5.0. They ran only on
+  the simulated player **(unverified on hardware)**.
+- To check a new player without writing, use [`check_player.sh`](docs/reproduce.md#with-one-command). It does not check the ADFU key.
 - Rehearse the whole procedure on the [simulated player](docs/reproduce.md#0-rehearsal-without-a-player) first.
 - The rollback path writes the original raw bytes back. Roll back every sector that was changed, not only the last one. It has been proven only on a free sector, **never on the real
   sectors** of the tested unit.
@@ -50,9 +52,12 @@ Things to know:
 
 Що важливо знати:
 
-- Кнопку ADFU ми пробували лише з робочою прошивкою. Невідомо, хто її перевіряє, ПЗП чи завантажувальний запис на флешці, тому за
-  пошкодженого завантажувального запису вона може не допомогти **(unverified)**. Скрипти ніколи не пишуть завантажувальний запис.
-- Скрипти запису й відкату переписано для 0.4.0, вони запускалися лише на симуляторі плеєра **(unverified: на залізі не перевірені)**.
+- Кнопку ADFU ми пробували лише з робочою прошивкою. Її перевіряє другий завантажувальний запис на флешці, а не ПЗП
+  ([подробиці](docs/technical-notes.uk.md#де-перевіряється-кнопка-adfu)). В емуляторі стертий завантажувальний запис або запис зі зміненим бітом
+  запускає ADFU без кнопки. На плеєрі цього ніхто не пробував **(unverified)**. Скрипти ніколи не пишуть завантажувальний запис.
+- Скрипти запису й відкату переписано для 0.4.0, а `spiwrite.c` змінено для 0.5.0. Вони запускалися лише на симуляторі плеєра
+  **(unverified: на залізі не перевірені)**.
+- Щоб перевірити новий плеєр без запису, скористайтеся [`check_player.sh`](docs/reproduce.uk.md#однією-командою). Кнопку ADFU він не перевіряє.
 - Спершу прорепетируйте все на [симуляторі плеєра](docs/reproduce.uk.md#0-репетиція-без-плеєра).
 - Відкат записує вихідні сирі байти назад. Відкочуйте кожен змінений сектор, а не лише останній. Перевірений лише на вільному секторі, **на справжніх секторах не запускався
   жодного разу**.
@@ -81,9 +86,12 @@ Things to know:
 
 Что важно знать:
 
-- Кнопку ADFU мы пробовали только с рабочей прошивкой. Неизвестно, кто её проверяет, ПЗУ или загрузочная запись на флешке, поэтому при
-  испорченной загрузочной записи она может не помочь **(unverified)**. Скрипты никогда не пишут загрузочную запись.
-- Скрипты записи и отката переписаны для 0.4.0, они запускались только на симуляторе плеера **(unverified: на железе не проверены)**.
+- Кнопку ADFU мы пробовали только с рабочей прошивкой. Её проверяет вторая загрузочная запись на флешке, а не ПЗУ
+  ([подробности](docs/technical-notes.ru.md#где-проверяется-кнопка-adfu)). В эмуляторе стёртая загрузочная запись или запись с изменённым битом
+  запускает ADFU без кнопки. На плеере этого никто не пробовал **(unverified)**. Скрипты никогда не пишут загрузочную запись.
+- Скрипты записи и отката переписаны для 0.4.0, а `spiwrite.c` изменён для 0.5.0. Они запускались только на симуляторе плеера
+  **(unverified: на железе не проверены)**.
+- Чтобы проверить новый плеер без записи, используйте [`check_player.sh`](docs/reproduce.ru.md#одной-командой). Кнопку ADFU он не проверяет.
 - Сначала прорепетируйте всё на [симуляторе плеера](docs/reproduce.ru.md#0-репетиция-без-плеера).
 - Откат записывает исходные сырые байты обратно. Откатывайте каждый изменённый сектор, а не только последний. Проверен только на свободном секторе, на настоящих секторах не
   запускался ни разу.

@@ -32,6 +32,8 @@ python -m pytest tools/tests -q
 
 Python 3.10+, small functions, no new dependencies without a reason. CI runs the tests on Python 3.10-3.13, builds the
 chip payloads and runs them with the host scripts on the simulated player. To do the same locally: `make -C payload` first.
+The charts in `docs/img` are drawn by a script. After a change in `docs/charts` run `python docs/charts/make_charts.py`; a test compares
+the pictures with the script. `docs/charts/measure.py` computes the data files again from your own dumps.
 A change that a user can notice goes into the changelog, a new open question into the to-do list, in all three languages. By contributing you agree that your code is released under the MIT license and your text and charts
 under CC BY 4.0.
 
@@ -51,7 +53,7 @@ dry run, or a leaked identifier) should go through the private form described in
 - Прочитайте [SAFETY.md](SAFETY.md) до будь-якого запису. Не розширюйте білий список у `payload/spiwrite.c` без доказів із дампа тієї самої прошивки.
 - Усе, що не перевірено на залізі, позначайте **(unverified)**.
 - Код: `pip install -r requirements.txt`, `make -C payload`, `python -m pytest tools/tests -q`. Python 3.10+, невеликі функції, без нових
-  залежностей без потреби. Помітну зміну запишіть у журнал, а нове відкрите питання у список справ, трьома мовами.
+  залежностей без потреби. Графіки в `docs/img` малює скрипт: після зміни в `docs/charts` запустіть `python docs/charts/make_charts.py`. Помітну зміну запишіть у журнал, а нове відкрите питання у список справ, трьома мовами.
 - Код публікується за ліцензією MIT, а текст і графіки за CC BY 4.0. Правила спілкування: [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
   Проблеми безпеки: [SECURITY.md](SECURITY.md).
 
@@ -66,6 +68,6 @@ dry run, or a leaked identifier) should go through the private form described in
 - Прочитайте [SAFETY.md](SAFETY.md) до любой записи. Не расширяйте белый список в `payload/spiwrite.c` без доказательств из дампа той же прошивки.
 - Всё, что не проверено на железе, помечайте **(unverified)**.
 - Код: `pip install -r requirements.txt`, `make -C payload`, `python -m pytest tools/tests -q`. Python 3.10+, небольшие функции, без новых
-  зависимостей без нужды. Заметное изменение запишите в журнал, а новый открытый вопрос в список дел, на трёх языках.
+  зависимостей без нужды. Графики в `docs/img` рисует скрипт: после изменения в `docs/charts` запустите `python docs/charts/make_charts.py`. Заметное изменение запишите в журнал, а новый открытый вопрос в список дел, на трёх языках.
 - Код публикуется по лицензии MIT, а текст и графики по CC BY 4.0. Правила общения: [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
   Проблемы безопасности: [SECURITY.md](SECURITY.md).

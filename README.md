@@ -123,7 +123,8 @@ Two players with the ATJ2157, see [compatibility](docs/compatibility.md):
 2. A RUIZU X02 with NAND. It was only read. The write tools do not fit it, and **writing to it is not safe**: no hardware key for
    service mode was found.
 
-The scripts that write to the flash and roll it back were rewritten for 0.4.0 and ran only on the simulated player **(unverified on hardware)**.
+The scripts that write to the flash and roll it back were rewritten for 0.4.0 and changed again in 0.5.0. They ran only on the simulated player
+**(unverified on hardware)**. The same is true for `check_player.sh`, the read-only check of a new player.
 
 Everything marked **(unverified)** was not confirmed on hardware. Other units with the same chip may differ.
 

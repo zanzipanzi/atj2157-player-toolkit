@@ -9,7 +9,7 @@ Read [SAFETY.md](../SAFETY.md) before experiments 4 and 5: they write to the fla
 | # | Experiment | Needs a player | Writes to flash | Done on a real player | Anyone can repeat it without a player |
 |---|---|---|---|---|---|
 | 0 | [Rehearsal on a simulated player](#0-rehearsal-without-a-player) | no | no | not applicable | yes, runs in CI |
-| 1 | [Identify the chip](#1-identify-the-chip) | yes | no | yes, players 1 and 2 | no |
+| 1 | [Identify the chip](#1-identify-the-chip) | yes | no | by hand yes, players 1 and 2. With the script **not yet** | on the simulator |
 | 2 | [Read the whole flash](#2-read-the-whole-flash) | yes | no | yes, player 1 | on the simulator |
 | 3 | [Check the scrambler and build the new font](#3-check-the-scrambler-and-build-the-new-font) | only its dumps | no | yes, on the dumps of player 1 | on synthetic data |
 | 4 | [Write to a free sector](#4-write-to-a-free-sector) | yes | yes | yes, player 1 | on the simulator |
@@ -50,6 +50,15 @@ F68=0 OUT=dump_raw.bin   ./dump_spi.sh       # about half a minute each
 F68=1 OUT=dump_plain.bin ./dump_spi.sh
 ```
 
+To rehearse the check of a new player (experiment 1), start with a simulated player in the normal USB mode. The two full reads take
+about a minute:
+
+```
+./actions_dump new factory_raw.bin normal
+. ./sim.env
+./check_player.sh
+```
+
 Now do experiments 3, 4 and 5 in this folder, without `sudo`. `donor.FON` is already there. `actions_dump` in this folder is
 a simulated player: the real compiled payloads run in a CPU emulator against a model of the SPI controller and of the flash.
 The flash image is synthetic and contains no vendor data. `sim_player/commands.log` lists every command that could change
@@ -59,7 +68,48 @@ What it proves: the code does what the notes describe. What it does not prove: t
 
 ## 1. Identify the chip
 
-Goal: make sure that this is an ATJ2157 with the same boot ROM. Risk: low, nothing is written to flash.
+Goal: make sure that this is an ATJ2157 with the same boot ROM and with SPI NOR. Risk: low, nothing is written to flash. But a program
+that hangs in service mode can leave the player unresponsive until it is restarted or its battery runs out.
+
+### With one command
+
+`check_player.sh` does all the steps below, reads the whole flash twice and ends with a verdict. **(unverified)** The script ran only on
+the simulator. The programs and commands that it uses ran on real players.
+
+Connect the player in the normal mode, unmount its disks, connect no other player:
+
+```
+sudo ./check_player.sh
+```
+
+It asks for `yes` before it loads the first program. For a player like player 1 the report should have these lines, among others:
+
+```
+USB id:                   10d6:1101
+chip id:                  30 51 (ATJ2157)
+boot ROM SHA-256:         e0bbf3b2a7e8154430c594dc7440925ed82b2c1b93c08232a5675b8d29a52590
+SPI NOR pin bank:         0
+JEDEC id:                 c8 40 16
+flash size:               4194304 bytes
+zero block fingerprint:   found in 1617 blocks
+VERDICT:                  suitable
+```
+
+| Verdict | Exit code | When |
+|---|---|---|
+| suitable | 0 | ATJ2157, the known boot ROM, SPI NOR and two equal reads |
+| not suitable | 3 | another chip, another boot ROM or no SPI NOR, as in player 2. The script stops there and loads nothing more |
+| not determined | 4 | a lost USB answer, two reads that differ, a mounted disk, more than one player or no `yes`. The report gives the reason |
+
+- No fingerprint is a finding, not a fault: this unit has other scrambler constants, or no blocks of zeros. Read the flash with `F68=1` too
+  (experiment 2) and compare it with the model (experiment 3).
+- The folder `check_DATE_TIME` has `report.txt`, which you can attach to a hardware report, and the images of the ROM and the flash.
+  The images are your first backup. **Never publish them.**
+- The script does not check the hardware ADFU key. Try it yourself: slider OFF, hold the centre button, plug in USB, `lsusb` must show
+  `10d6:10d6`. Until a key works, write nothing to this player.
+- To leave ADFU: unplug the cable, move the slider, press the centre button.
+
+### By hand
 
 1. Enter ADFU: slider OFF, hold the centre button, plug in USB. `lsusb` must show `10d6:10d6`.
 2. Ask the chip and start the agent:
@@ -194,6 +244,8 @@ them on a real player yet. Please [report the result](https://github.com/zanzipa
 
 | You see | Meaning | Do |
 |---|---|---|
+| `not determined` | the check of a new player stopped before a result | read `reason` in `report.txt` and `host.log` in the same folder, then run it again |
+| `err=7` | the flash kept WEL set, the program changed nothing | unplug, enter ADFU again, repeat |
 | `unexpected status` | an earlier command failed and its answer is still queued | unplug, enter ADFU again, start from `simple_switch` |
 | `ABORT: ... see host.log` | a USB command failed, the script stopped at once | read `host.log`; before the first `REAL WRITE` nothing was written |
 | `erase_loops=0` with `err=0` | the sector is write protected, nothing was written | check the address and the status registers |
