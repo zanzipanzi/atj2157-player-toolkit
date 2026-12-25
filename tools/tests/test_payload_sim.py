@@ -4,6 +4,7 @@ This proves that the code does what the notes describe. It does not prove anythi
 Needs `make -C payload` and unicorn; skipped without them, unless SIM_REQUIRED=1 (set in CI).
 """
 import hashlib
+import json
 import os
 import random
 import struct
@@ -99,6 +100,31 @@ def test_volatile_unprotect_write_and_restore(chip, data):
     assert chip.flash.volatile == [0x08, 0x40], 'the protection is restored after the write'
 
 
+def test_unprotect_after_adfu_entry_leaves_the_permanent_bits_alone(chip, data):
+    """The tested player reads SR1 = 0x0A after ADFU entry: WEL is already set before the first command."""
+    chip.flash.wel = True
+    status = write(chip, FONT, unprotect=UNPR)
+    assert status['err'] == 0 and status['erase_loops'] > 0
+    assert chip.flash.nonvolatile_writes == 0
+    assert chip.flash.volatile == [0x08, 0x40]
+
+
+def test_unprotect_stops_if_wel_stays_set(chip, data):
+    chip.flash.wel = chip.flash.wel_stuck = True
+    assert write(chip, FONT, unprotect=UNPR) == {'err': 7, 'erase_loops': 0}
+    assert {opcode for opcode, _ in chip.flash.log} == {0x04}, 'nothing may follow the failed write disable'
+    assert set(chip.flash.data) == {0xFF}
+
+
+def test_protection_is_not_restored_through_the_permanent_copy(chip, data):
+    """WEL gets stuck during the write: report it and leave the restore to the power cycle."""
+    chip.flash.wel_sticks_after = 0x02
+    assert write(chip, FONT, unprotect=UNPR)['err'] == 6
+    assert chip.flash.nonvolatile_writes == 0
+    chip.flash.power_cycle()
+    assert chip.flash.volatile == [0x08, 0x40]
+
+
 def test_dry_run_sends_nothing(chip, data):
     assert write(chip, FONT, dry=1, unprotect=UNPR)['err'] == 0x10
     assert chip.flash.log == []
@@ -153,6 +179,7 @@ def player(factory, tmp_path):
     run.flash = lambda: (folder / 'sim_player/flash.bin').read_bytes()
     run.raw = (folder / 'factory_raw.bin').read_bytes()
     run.write_log = lambda: (folder / 'sim_player/commands.log').read_text()
+    run.state = lambda: json.loads((folder / 'sim_player/state.json').read_text())
     return run
 
 
@@ -213,6 +240,7 @@ def test_apply_and_roll_back(player, target, sectors):
     done = player('apply_font_fix.sh', 'yes\n', ROLLBACK=1, **env)
     assert done.returncode == 0, done.stdout + done.stderr
     assert player.flash() == player.raw
+    assert player.state()['nonvolatile_writes'] == 0
 
 
 def test_apply_needs_the_word_yes(player):

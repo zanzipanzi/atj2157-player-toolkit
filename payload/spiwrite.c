@@ -8,7 +8,7 @@
  *   [1] len          (MUST be 4096)
  *   [2] bank         (0..2)
  *   [3] scramble     (1 = data goes through the TX scrambler, CTL 0x2000; 0 = raw)
- *   [4] dry_run      (1 = run the checks, send no 0x50/0x01/0x06/0x20/0x02)
+ *   [4] dry_run      (1 = run the checks, send no 0x04/0x50/0x01/0x06/0x20/0x02)
  *   [5] allow_any    (0x414C4C57 overrides the sector whitelist)
  *   [6] unprotect    (0x554E5052 'UNPR' = volatile-unprotect a whitelisted sector)
  *   RESULT (0x120010) overlaps ARGS[4..5]: write the whole block before every exec.
@@ -33,11 +33,13 @@
  * the factory raw bytes. (Setting 0x1000 instead does nothing on a write.)
  *
  * Block protection: with 'UNPR' on a whitelisted sector, a VOLATILE status write
- * (0x50, then 0x01 <SR1> <SR2>, never WREN) clears SR1 bits 2..6 and SR2 CMP, and
- * the original values are put back before returning. This is meant to leave the
+ * (0x04, 0x50, then 0x01 <SR1> <SR2>, never WREN) clears SR1 bits 2..6 and SR2 CMP,
+ * and the original values are put back before returning. This is meant to leave the
  * non-volatile bits alone, so that a power cycle also brings the protection back.
- * (unverified) The ROM leaves WEL set after ADFU entry (SR1 = 0x0A), and we did not
- * check whether 0x50 still selects the volatile copy in that state.
+ * WEL is already set after ADFU entry (SR1 = 0x0A), and it is not known whether 0x50
+ * selects the volatile copy in that state. So 0x04 clears WEL first, and 0x50 and 0x01
+ * are sent only after SR1 shows WEL = 0. (unverified) This order ran only on the
+ * simulator. The write on the tested unit was made without 0x04.
  * WITHOUT 'UNPR' a protected sector is NOT reported as an error: the chip ignores
  * the erase and program commands, WIP never rises, err stays 0. The only sign is
  * DATA[4] erase_loops == 0. Check it, and read the sector back.
@@ -51,8 +53,8 @@
  *
  * err: 0 ok; 1 bad length or alignment; 2 address not in the whitelist (1 and 2: the
  *   flash was not touched); 3 erase timed out; 4 program timed out; 5 protection still
- *   on after UNPR, nothing written; 6 original status registers not restored;
- *   0x10 dry run finished.
+ *   on after UNPR, nothing written; 6 original status registers not restored (a power
+ *   cycle does it); 7 WEL stayed set after 0x04, nothing written; 0x10 dry run finished.
  */
 #include "spi_cmd.h"
 
@@ -66,16 +68,20 @@ struct result { void *addr; unsigned size; };
 #define ALLOW_MAGIC 0x414C4C57u
 #define UNPROT_MAGIC 0x554E5052u /* 'UNPR' */
 
-/* Volatile status-register write: 0x50 then 0x01 <SR1> <SR2>, never WREN (0x06). See the header. */
-static void wr_vsr(uint8_t sr1, uint8_t sr2, int *timed_out)
+/* Volatile status-register write: 0x04, 0x50, then 0x01 <SR1> <SR2>, never WREN (0x06). See the header.
+ * Returns 0 and sends neither 0x50 nor 0x01 if WEL is still set after 0x04. */
+static int wr_vsr(uint8_t sr1, uint8_t sr2, int *timed_out)
 {
     spi_scramble(0);
+    spi_cmd0(0x04u);              /* write disable: clears WEL */
+    if (spi_read_sr(0x05u) & 0x02u) return 0;
     spi_cmd0(0x50u);
     spi_begin_cmd(0x01u);
     spi_tx_byte(sr1);
     spi_tx_byte(sr2);
     spi_end();
     spi_wait_wip(WIP_BOUND, timed_out);
+    return 1;
 }
 
 /* Whitelist: LFI head/dir sector and the sectors holding the NEW_M.FNT index + Cyrillic glyph records. */
@@ -127,7 +133,7 @@ void *entry_main(void)
      * only (see the caveat in the header).
      * We clear SR1 BP/TB/SEC (bits 2..6) and SR2 CMP (bit 6), and restore the original bytes before exit. */
     if (!dry && ARGS[6] == UNPROT_MAGIC && sector_allowed(addr)) {
-        wr_vsr((uint8_t)(sr1_o & 0x80u), (uint8_t)(sr2_o & ~0x40u), &to);
+        if (!wr_vsr((uint8_t)(sr1_o & 0x80u), (uint8_t)(sr2_o & ~0x40u), &to)) { err = 7; goto readsr; }
         did_unprot = 1;
         DATA[10] = spi_read_sr(0x05u);
         DATA[11] = spi_read_sr(0x35u);
@@ -171,8 +177,8 @@ void *entry_main(void)
 
 readsr:
     spi_scramble(0);
-    if (did_unprot) {                         /* always restore the original protection */
-        wr_vsr((uint8_t)(sr1_o & 0xfcu), sr2_o, &to);
+    if (did_unprot) {                         /* always restore the original protection; refused = err 6 below */
+        (void)wr_vsr((uint8_t)(sr1_o & 0xfcu), sr2_o, &to);
         DATA[12] = spi_read_sr(0x05u);
         DATA[13] = spi_read_sr(0x35u);
         if (((DATA[12] ^ sr1_o) & 0x7cu) || ((DATA[13] ^ sr2_o) & 0x40u)) err = err ? err : 6;

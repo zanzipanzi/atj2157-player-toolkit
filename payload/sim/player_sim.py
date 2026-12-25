@@ -47,7 +47,11 @@ JEDEC = b'\xc8\x40\x16'
 
 
 class Flash:
-    """GD25Q32: only the commands the payloads send, with volatile and non-volatile status registers."""
+    """GD25Q32: only the commands the payloads send, with volatile and non-volatile status registers.
+
+    The real chip was never tested with 0x50 while WEL is set. The model takes the bad case: a status write (0x01)
+    with WEL set always changes the non-volatile copy, whether 0x50 was sent or not.
+    """
 
     def __init__(self, image, sr1=0x08, sr2=0x40):
         if len(image) != FLASH_SIZE:
@@ -56,6 +60,9 @@ class Flash:
         self.nonvolatile = [sr1, sr2]
         self.volatile = [sr1, sr2]
         self.wel = self.volatile_enable = False
+        self.wel_sticks_after = None                   # fault: after this opcode WEL is set and cannot be cleared
+        self.wel_stuck = False
+        self.nonvolatile_writes = 0
         self.busy = 0
         self.log = []                                  # every state-changing opcode, with its address
 
@@ -85,18 +92,30 @@ class Flash:
         opcode, body = sent[0], sent[1:]
         if opcode == 0x06:
             self.wel = True
+        elif opcode == 0x04:
+            self._clear_wel()
         elif opcode == 0x50:
             self.volatile_enable = True
         elif opcode == 0x01:
-            if self.volatile_enable or self.wel:
-                self.volatile[:] = body[:2]
-                if not self.volatile_enable:
-                    self.nonvolatile[:] = body[:2]
-            self.volatile_enable = False
+            self._write_status(body[:2])
         elif opcode in (0x20, 0x02):
             self._modify(opcode, int.from_bytes(body[:3], 'big'), body[3:])
-        if opcode in (0x01, 0x06, 0x50, 0x20, 0x02):
+        if opcode in (0x01, 0x04, 0x06, 0x50, 0x20, 0x02):
             self.log.append((opcode, int.from_bytes(body[:3], 'big') if opcode in (0x20, 0x02) else None))
+        if opcode == self.wel_sticks_after:
+            self.wel = self.wel_stuck = True
+
+    def _clear_wel(self):
+        self.wel = self.wel_stuck
+
+    def _write_status(self, registers):
+        if self.wel or self.volatile_enable:
+            self.volatile[:] = registers
+        if self.wel:
+            self.nonvolatile[:] = registers
+            self.nonvolatile_writes += 1
+        self.volatile_enable = False
+        self._clear_wel()
 
     def _modify(self, opcode, addr, data):
         if not self.wel or self.is_protected(addr):
@@ -110,7 +129,8 @@ class Flash:
                 page[(addr & ~0xFF) | (addr + i & 0xFF)] = value
             for position, value in page.items():
                 self.data[position] &= value           # programming can only clear bits
-        self.wel, self.busy = False, BUSY_POLLS
+        self.busy = BUSY_POLLS
+        self._clear_wel()
 
 
 class Chip:
@@ -224,6 +244,7 @@ def load(folder):
     state = json.loads((folder / 'state.json').read_text())
     flash = Flash((folder / 'flash.bin').read_bytes())
     flash.nonvolatile, flash.volatile, flash.wel = state['nonvolatile'], state['volatile'], state['wel']
+    flash.nonvolatile_writes = state['nonvolatile_writes']
     chip = Chip(flash)
     chip.write_ram(RAM_BASE, (folder / 'ram.bin').read_bytes())
     return chip
@@ -234,7 +255,8 @@ def save(folder, chip):
     (folder / 'flash.bin').write_bytes(chip.flash.data)
     (folder / 'ram.bin').write_bytes(chip.read_ram(RAM_BASE, RAM_SIZE))
     (folder / 'state.json').write_text(json.dumps(
-        {'nonvolatile': chip.flash.nonvolatile, 'volatile': chip.flash.volatile, 'wel': chip.flash.wel}))
+        {'nonvolatile': chip.flash.nonvolatile, 'volatile': chip.flash.volatile, 'wel': chip.flash.wel,
+         'nonvolatile_writes': chip.flash.nonvolatile_writes}))
     with open(folder / 'commands.log', 'a', encoding='ascii') as log:
         for opcode, addr in chip.flash.log:
             log.write('%02x %s\n' % (opcode, '-' if addr is None else '%#x' % addr))
@@ -271,7 +293,9 @@ def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     folder = Path(os.environ.get('SIM_DIR', 'sim_player'))
     if len(argv) == 2 and argv[0] == 'new':
-        save(folder, Chip(Flash(Path(argv[1]).read_bytes())))
+        flash = Flash(Path(argv[1]).read_bytes())
+        flash.wel = True                               # the tested player reads SR1 = 0x0A after ADFU entry
+        save(folder, Chip(flash))
         return 0
     if argv[:2] != ['chip', '2157']:
         print(__doc__)
