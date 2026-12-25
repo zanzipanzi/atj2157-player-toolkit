@@ -4,29 +4,24 @@ This proves that the code does what the notes describe. It does not prove anythi
 Needs `make -C payload` and unicorn; skipped without them, unless SIM_REQUIRED=1 (set in CI).
 """
 import hashlib
+import json
 import os
 import random
+import shutil
 import struct
 import subprocess
-from pathlib import Path
 
 import pytest
 
-PAYLOAD = Path(__file__).resolve().parent.parent.parent / 'payload'
-NAMES = ('spiid', 'spistat', 'spiread', 'spiwrite')
-missing = [n for n in NAMES if not (PAYLOAD / (n + '.bin')).exists()]
-try:
-    import player_sim as sim
-except ImportError:
-    missing.append('unicorn')
-if missing:
-    if os.environ.get('SIM_REQUIRED') == '1':
-        raise RuntimeError('missing: %s' % missing)
-    pytest.skip('needs `make -C payload` and unicorn', allow_module_level=True)
+import simulator
+from simulator import PAYLOAD
+
+simulator.require()
 
 import fnt_add_ukr  # noqa: E402
 import fnt_patch  # noqa: E402
 import lfi_replace  # noqa: E402
+import player_sim as sim  # noqa: E402
 import rehearse  # noqa: E402
 import spi_scrambler  # noqa: E402
 
@@ -99,6 +94,91 @@ def test_volatile_unprotect_write_and_restore(chip, data):
     assert chip.flash.volatile == [0x08, 0x40], 'the protection is restored after the write'
 
 
+def test_unprotect_after_adfu_entry_leaves_the_permanent_bits_alone(chip, data):
+    """The tested player reads SR1 = 0x0A after ADFU entry: WEL is already set before the first command."""
+    chip.flash.wel = True
+    status = write(chip, FONT, unprotect=UNPR)
+    assert status['err'] == 0 and status['erase_loops'] > 0
+    assert chip.flash.nonvolatile_writes == 0
+    assert chip.flash.volatile == [0x08, 0x40]
+
+
+def test_unprotect_stops_if_wel_stays_set(chip, data):
+    chip.flash.wel = chip.flash.wel_stuck = True
+    assert write(chip, FONT, unprotect=UNPR) == {'err': 7, 'erase_loops': 0}
+    assert {opcode for opcode, _ in chip.flash.log} == {0x04}, 'nothing may follow the failed write disable'
+    assert set(chip.flash.data) == {0xFF}
+
+
+def test_protection_is_not_restored_through_the_permanent_copy(chip, data):
+    """WEL gets stuck during the write: report it and leave the restore to the power cycle."""
+    chip.flash.wel_sticks_after = 0x02
+    assert write(chip, FONT, unprotect=UNPR)['err'] == 6
+    assert chip.flash.nonvolatile_writes == 0
+    chip.flash.power_cycle()
+    assert chip.flash.volatile == [0x08, 0x40]
+
+
+@pytest.fixture(scope='module')
+def impatient_spiwrite(tmp_path_factory):
+    """spiwrite.c built with a limit of 50 status polls: the real limit of 2 million is too slow to emulate."""
+    if not (shutil.which('arm-none-eabi-gcc') and shutil.which('make')):
+        if os.environ.get('SIM_REQUIRED') == '1':
+            raise RuntimeError('missing: arm-none-eabi-gcc or make')
+        pytest.skip('needs arm-none-eabi-gcc')
+    folder = tmp_path_factory.mktemp('impatient')
+    for pattern in ('*.c', '*.h', '*.s', '*.ld', 'Makefile'):
+        for source in PAYLOAD.glob(pattern):
+            shutil.copy(source, folder)
+    subprocess.run(['make', 'CC=arm-none-eabi-gcc -DWIP_BOUND=50u', 'spiwrite.bin'], cwd=folder, check=True,
+                   capture_output=True)
+    return (folder / 'spiwrite.bin').read_bytes()
+
+
+ERASE, PROGRAM, ENDLESS = 0x20, 0x02, 10 ** 9
+ERASE_TIMEOUT, PROGRAM_TIMEOUT, STILL_UNPROTECTED = 1, 2, 4
+
+
+@pytest.mark.parametrize('opcode, polls, err, faults', [
+    (ERASE, 75, 3, ERASE_TIMEOUT),                     # late, but done before the protection is restored
+    (PROGRAM, 75, 4, PROGRAM_TIMEOUT),
+    (ERASE, ENDLESS, 3, ERASE_TIMEOUT | STILL_UNPROTECTED),
+    (PROGRAM, ENDLESS, 4, PROGRAM_TIMEOUT | STILL_UNPROTECTED),
+])
+def test_timeout_and_the_protection(chip, data, impatient_spiwrite, opcode, polls, err, faults):
+    """A busy flash ignores everything but status reads, so the payload has to wait before it restores."""
+    chip.flash.busy_polls[opcode] = polls
+    status = words(chip.run(impatient_spiwrite, [FONT, 4096, 0, 1, 0, 0, UNPR]))
+    assert (status[1], status[7]) == (err, faults)
+    assert chip.flash.volatile == ([0x00, 0x00] if faults & STILL_UNPROTECTED else [0x08, 0x40])
+    assert chip.flash.nonvolatile_writes == 0
+    sent = [op for op, _ in chip.flash.log]
+    assert sent.count(PROGRAM) == (0 if opcode == ERASE else 1), 'stop at the first timeout'
+    assert sent.count(0x01) == (1 if faults & STILL_UNPROTECTED else 2), 'no status write while the flash is busy'
+
+
+def test_unrestored_protection_has_its_own_flag(chip, data):
+    chip.flash.wel_sticks_after = PROGRAM
+    status = words(chip.run(payload('spiwrite'), [FONT, 4096, 0, 1, 0, 0, UNPR]))
+    assert (status[1], status[7]) == (6, STILL_UNPROTECTED)
+
+
+def test_busy_flash_ignores_commands():
+    flash = sim.Flash(b'\0' * 0x10000, sr1=0, sr2=0)
+    flash.execute(b'\x06')
+    flash.execute(b'\x20\0\0\0')
+    flash.execute(b'\x06')
+    flash.execute(b'\x02\0\0\0\x55')
+    assert not flash.wel and flash.data[0] == 0xFF, 'the write enable and the program came too early'
+
+
+@pytest.mark.parametrize('opcode', [0xC7, 0x60, 0xD8, 0x52, 0x31, 0x11, 0x44, 0x42, 0xB9, 0x66, 0x99])
+def test_log_shows_commands_the_model_does_not_know(opcode):
+    flash = sim.Flash(b'\0' * 0x10000)
+    flash.execute(bytes([opcode, 0, 0, 0]))
+    assert [op for op, _ in flash.log] == [opcode], 'an empty log must mean that only reads were sent'
+
+
 def test_dry_run_sends_nothing(chip, data):
     assert write(chip, FONT, dry=1, unprotect=UNPR)['err'] == 0x10
     assert chip.flash.log == []
@@ -153,6 +233,7 @@ def player(factory, tmp_path):
     run.flash = lambda: (folder / 'sim_player/flash.bin').read_bytes()
     run.raw = (folder / 'factory_raw.bin').read_bytes()
     run.write_log = lambda: (folder / 'sim_player/commands.log').read_text()
+    run.state = lambda: json.loads((folder / 'sim_player/state.json').read_text())
     return run
 
 
@@ -213,6 +294,7 @@ def test_apply_and_roll_back(player, target, sectors):
     done = player('apply_font_fix.sh', 'yes\n', ROLLBACK=1, **env)
     assert done.returncode == 0, done.stdout + done.stderr
     assert player.flash() == player.raw
+    assert player.state()['nonvolatile_writes'] == 0
 
 
 def test_apply_needs_the_word_yes(player):
@@ -257,7 +339,10 @@ def test_rollback_fails_loudly_when_usb_fails(player):
 ])
 def test_read_only_payloads_equal_the_ones_run_on_hardware(name, sha256):
     """The bytes depend on the compiler, so compare only with the version that built the release."""
-    version = subprocess.run(['arm-none-eabi-gcc', '-dumpfullversion'], capture_output=True, text=True, check=False)
+    compiler = shutil.which('arm-none-eabi-gcc')
+    if not compiler:
+        pytest.skip('the compiler that built the payloads is not in PATH')
+    version = subprocess.run([compiler, '-dumpfullversion'], capture_output=True, text=True, check=False)
     if version.stdout.strip() != '13.2.1':
         pytest.skip('built with another compiler version')
     assert hashlib.sha256(payload(name)).hexdigest() == sha256

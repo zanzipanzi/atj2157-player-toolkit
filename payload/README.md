@@ -7,7 +7,7 @@
 | `spiid.c` | no | 376 bytes, `de27552e1e139136aee138269b85321e7ab8abbd2459f7efeb72c7f3623f99b0` |
 | `spistat.c` | no | 356 bytes, `c6e983ce6cd11296adc64c056072f6d09c0c40714c82c900a3219fd138ab9f1b` |
 | `spiread.c` | no | 220 bytes, `950b4e7015bd29326f41a665bba70ad3a172a075572df2492d5d3df779f0f75b` |
-| `spiwrite.c` | yes | 1068 bytes, not published |
+| `spiwrite.c` | yes | 1120 bytes, not published |
 
 ## English
 
@@ -18,8 +18,9 @@ with SPI NOR. How they work: [technical notes](../docs/technical-notes.md), sect
 - `spiid.c` finds the SPI flash (JEDEC id) on three pin banks.
 - `spistat.c` reads the JEDEC id and status registers 1 to 3.
 - `spiread.c` reads the flash through the ROM routine, with or without the descrambler.
-- `spiwrite.c` erases and programs one 4 KiB sector: whitelist, dry run, volatile unprotect and restore.
-- `host/` holds the scripts for the computer: `dump_spi.sh` (read only), `test_free_sector.sh`, `apply_font_fix.sh`, and `lib.sh` with the
+- `spiwrite.c` erases and programs one 4 KiB sector: whitelist, dry run, volatile unprotect and restore. Since 0.5.0 it clears WEL
+  before the unprotect **(unverified on hardware)**.
+- `host/` holds the scripts for the computer: `check_player.sh` and `dump_spi.sh` (both read only), `test_free_sector.sh`, `apply_font_fix.sh`, and `lib.sh` with the
   parts they share. They call `actions_dump` from [actions_flash](https://github.com/ilyakurdyukov/actions_flash).
 - `sim/` holds the simulated player: `player_sim.py` runs the compiled payloads in a CPU emulator, `rehearse.py` prepares a folder with
   synthetic data.
@@ -39,8 +40,9 @@ compiler version can give other bytes. `spiwrite.bin` is not attached to release
 - `spiid.c` шукає SPI-флешку (JEDEC id) на трьох банках виводів.
 - `spistat.c` читає JEDEC id і регістри стану 1-3.
 - `spiread.c` читає флешку через функцію ПЗП, з розшифруванням або без нього.
-- `spiwrite.c` стирає і записує один сектор 4 КіБ: білий список, сухий прогін, тимчасове зняття захисту і його повернення.
-- У `host/` лежать скрипти для комп'ютера: `dump_spi.sh` (лише читання), `test_free_sector.sh`, `apply_font_fix.sh` і `lib.sh` зі спільними
+- `spiwrite.c` стирає і записує один сектор 4 КіБ: білий список, сухий прогін, тимчасове зняття захисту і його повернення. З версії 0.5.0
+  перед зняттям захисту скидає WEL **(unverified: на залізі не перевірено)**.
+- У `host/` лежать скрипти для комп'ютера: `check_player.sh` і `dump_spi.sh` (обидва лише читають), `test_free_sector.sh`, `apply_font_fix.sh` і `lib.sh` зі спільними
   частинами. Вони викликають `actions_dump` з [actions_flash](https://github.com/ilyakurdyukov/actions_flash).
 - У `sim/` лежить симулятор плеєра: `player_sim.py` виконує зібрані payload в емуляторі процесора, `rehearse.py` готує папку зі штучними даними.
 
@@ -59,8 +61,9 @@ compiler version can give other bytes. `spiwrite.bin` is not attached to release
 - `spiid.c` ищет SPI-флешку (JEDEC id) на трёх банках выводов.
 - `spistat.c` читает JEDEC id и регистры состояния 1-3.
 - `spiread.c` читает флешку через функцию ПЗУ, с расшифровкой или без неё.
-- `spiwrite.c` стирает и записывает один сектор 4 КиБ: белый список, сухой прогон, временное снятие защиты и её возврат.
-- В `host/` лежат скрипты для компьютера: `dump_spi.sh` (только чтение), `test_free_sector.sh`, `apply_font_fix.sh` и `lib.sh` с общими
+- `spiwrite.c` стирает и записывает один сектор 4 КиБ: белый список, сухой прогон, временное снятие защиты и её возврат. С версии 0.5.0
+  перед снятием защиты сбрасывает WEL **(unverified: на железе не проверено)**.
+- В `host/` лежат скрипты для компьютера: `check_player.sh` и `dump_spi.sh` (оба только читают), `test_free_sector.sh`, `apply_font_fix.sh` и `lib.sh` с общими
   частями. Они вызывают `actions_dump` из [actions_flash](https://github.com/ilyakurdyukov/actions_flash).
 - В `sim/` лежит симулятор плеера: `player_sim.py` выполняет собранные payload в эмуляторе процессора, `rehearse.py` готовит папку с искусственными
   данными.

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="84" viewBox="0 0 640 84" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" role="img">
+<title>Letters in one line</title>
+<line x1="40" y1="8" x2="40" y2="76" stroke="#d1d9e0" stroke-width="1"/>
+<text x="28" y="31" fill="#1f2328" font-size="13" text-anchor="end" font-weight="bold">1</text>
+<path d="M40 14 h230 q4 0 4 4 v16 q0 4 -4 4 h-230 z" fill="#8c959f"/>
+<text x="282" y="31" fill="#1f2328" font-size="14" text-anchor="start" font-weight="normal">9</text>
+<text x="28" y="63" fill="#1f2328" font-size="13" text-anchor="end" font-weight="bold">2</text>
+<path d="M40 46 h490 q4 0 4 4 v16 q0 4 -4 4 h-490 z" fill="#257de0"/>
+<text x="542" y="63" fill="#1f2328" font-size="14" text-anchor="start" font-weight="normal">19</text>
+</svg>

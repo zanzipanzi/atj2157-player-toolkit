@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="254" viewBox="0 0 880 254" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" role="img">
+<title>Two ways to write 512 bytes</title>
+<defs><pattern id="dropped" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" stroke="#d1d9e0" stroke-width="2"/></pattern></defs>
+<text x="16" y="32" fill="#1f2328" font-size="15" text-anchor="start" font-weight="bold">I</text>
+<rect x="60" y="10" width="230" height="34" fill="#8c959f" rx="4" fill-opacity="0.25"/>
+<text x="175" y="32" fill="#1f2328" font-size="13" text-anchor="middle" font-weight="normal">A, 256 B</text>
+<rect x="292" y="10" width="230" height="34" fill="#8c959f" rx="4" fill-opacity="0.25"/>
+<text x="407" y="32" fill="#1f2328" font-size="13" text-anchor="middle" font-weight="normal">B, 256 B</text>
+<rect x="60" y="54" width="230" height="34" fill="#257de0" rx="4" fill-opacity="0.25"/>
+<text x="175" y="76" fill="#1f2328" font-size="13" text-anchor="middle" font-weight="normal">1: A</text>
+<rect x="292" y="54" width="230" height="34" fill="#f47230" rx="4" fill-opacity="0.25"/>
+<text x="407" y="76" fill="#1f2328" font-size="13" text-anchor="middle" font-weight="normal">2: B</text>
+<text x="550" y="76" fill="#1f2328" font-size="14" text-anchor="start" font-weight="bold">≠ 254..256</text>
+<text x="16" y="142" fill="#1f2328" font-size="15" text-anchor="start" font-weight="bold">II</text>
+<rect x="60" y="120" width="230" height="34" fill="#8c959f" rx="4" fill-opacity="0.25"/>
+<text x="175" y="142" fill="#1f2328" font-size="13" text-anchor="middle" font-weight="normal">A, 256 B</text>
+<rect x="292" y="120" width="230" height="34" fill="#8c959f" rx="4" fill-opacity="0.25"/>
+<text x="407" y="142" fill="#1f2328" font-size="13" text-anchor="middle" font-weight="normal">B, 256 B</text>
+<rect x="60" y="164" width="230" height="34" fill="#257de0" rx="4" fill-opacity="0.25"/>
+<text x="175" y="186" fill="#1f2328" font-size="13" text-anchor="middle" font-weight="normal">1: A</text>
+<rect x="60" y="208" width="230" height="34" fill="url(#dropped)" rx="4"/>
+<text x="175" y="230" fill="#1f2328" font-size="13" text-anchor="middle" font-weight="normal">2: A</text>
+<rect x="292" y="208" width="230" height="34" fill="#257de0" rx="4" fill-opacity="0.25"/>
+<text x="407" y="230" fill="#1f2328" font-size="13" text-anchor="middle" font-weight="normal">2: B</text>
+<text x="550" y="230" fill="#1f2328" font-size="14" text-anchor="start" font-weight="bold">≠ 0</text>
+</svg>

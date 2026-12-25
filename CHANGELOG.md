@@ -5,6 +5,39 @@
 What changed in this repository, newest first. The history of the research itself is the [timeline](docs/technical-notes.md#timeline)
 in the technical notes. Open questions are in [TODO.md](TODO.md).
 
+## 0.5.0 (December 2026)
+
+One command now checks a new player without writing to it. The boot code of the dumps was run in an emulator, which shows what checks the ADFU key.
+The dash, the ellipsis and `№` are narrow too.
+
+### Not checked on a real player
+
+- `check_player.sh` and the new version of `spiwrite.c` ran only on the simulator **(unverified on hardware)**.
+- What a damaged flash does at the start was seen only in the emulator **(unverified)**.
+- Nobody has seen the 10 px dash, ellipsis and `№` on a screen **(unverified)**.
+
+### Added
+
+- `check_player.sh`: USB id, chip id, boot ROM, SPI NOR, status registers, two full reads and the scrambler fingerprint. It ends with
+  suitable, not suitable or not determined, and writes a report. The steps are in `docs/reproduce.md`, experiment 1.
+- The simulated player has a normal USB mode, a chip id, a mode without SPI NOR and planned USB faults.
+- `docs/charts`: scripts and data files that draw every chart of the technical notes.
+- Technical notes: where the ADFU key is checked, what starts with a damaged flash, what the font header means.
+- Two shop listings that may be the same player as player 1, not tested, in `docs/where-to-get.md`. They come from #9.
+
+### Changed
+
+- `fnt_patch.py` draws the dash, the ellipsis and `№` again, 10 px wide in place of 14. Cropping was planned, but their pictures fill the
+  whole cell. The changed sectors are the same as before.
+- `spiwrite.c` clears WEL (`0x04`) before the volatile unprotect. If WEL stays set, it changes nothing and returns error 7.
+- The charts are SVG pictures. The colors can be told apart with color blindness.
+
+### Fixed
+
+- The RAM map showed the second boot record too small. It takes 28 KiB from `0x10E900`.
+- After an erase or a write that takes too long, `spiwrite.c` stops at once and waits for the flash before it restores the protection. A
+  busy flash ignored that command before. If the protection stays off, the scripts say so.
+
 ## 0.4.0 (December 2026)
 
 All experiments are now described on one page, and reading, writing and rollback can be rehearsed on a simulated player first. The flash

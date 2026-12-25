@@ -13,10 +13,18 @@ starts or the payload returns; erase and program keep WIP set for a few status p
 
 usage as a library: see tools/tests/test_payload_sim.py
 usage as actions_dump (state is kept in the directory $SIM_DIR):
-  player_sim.py new <raw_image>                       create a simulated player with this flash content
+  player_sim.py new <raw_image> [normal]              create a simulated player with this flash content, in ADFU with
+                                                      adfus running, or in the normal USB disk mode
+  player_sim.py --id 10d6:1101 adfu_reboot            normal mode -> ADFU
+  player_sim.py adfu_info                             print the chip id
   player_sim.py chip 2157 <command> ...               the actions_dump commands the host scripts use:
       simple_switch, write_mem, exec_ret, read_mem2, simple_exec
-  SIM_FAIL=<command> makes that command fail, to rehearse a lost USB connection.
+Faults to rehearse; <command>:3 means only the third time the command is used:
+  SIM_FAIL=<command>              lost USB connection: the command fails
+  SIM_SILENT=<command>            the command and the ones after it do nothing, but the exit code is 0. The real
+                                  actions_dump does this after `unexpected status` or `unexpected response`
+  SIM_SHORT=read_mem2:3           the answer is cut in half
+  SIM_FLIP=read_mem2:3:12:0x40    bad read: XOR byte 12 with 0x40 (default: the middle byte with 1)
 """
 import json
 import os
@@ -43,21 +51,35 @@ CTL_FIFO_RESET, CTL_TX_SCRAMBLE = 0x8, 0x2000
 CFG_DESCRAMBLE = 0x100034 + 0x68
 WIP, WEL = 0x01, 0x02
 BUSY_POLLS = 3
-JEDEC = b'\xc8\x40\x16'
+READ_STATUS = {0x05, 0x35, 0x15}
+READ_ONLY = READ_STATUS | {0x9F, 0xAB, 0x03, 0x0B}     # commands that change nothing on the flash
+ATJ2157 = 0x3051
+NORMAL_ID, ADFU_ID = '10d6:1101', '10d6:10d6'
+ROM = (b'simulated boot ROM, not the vendor one. ' * 1639)[:0x10000]
 
 
 class Flash:
-    """GD25Q32: only the commands the payloads send, with volatile and non-volatile status registers."""
+    """GD25Q32: only the commands the payloads send, with volatile and non-volatile status registers.
+
+    The real chip was never tested with 0x50 while WEL is set. The model takes the bad case: a status write (0x01)
+    with WEL set always changes the non-volatile copy, whether 0x50 was sent or not.
+    """
 
     def __init__(self, image, sr1=0x08, sr2=0x40):
-        if len(image) != FLASH_SIZE:
-            raise ValueError('the flash image must be 4 MiB')
+        self.size = len(image)
+        if self.size not in {1 << n for n in range(16, 25)}:
+            raise ValueError('the flash image must be 64 KiB to 16 MiB, a power of two (4 MiB on the tested player)')
         self.data = bytearray(image)
+        self.jedec = b'\xc8\x40' + bytes([self.size.bit_length() - 1])
         self.nonvolatile = [sr1, sr2]
         self.volatile = [sr1, sr2]
         self.wel = self.volatile_enable = False
-        self.busy = 0
-        self.log = []                                  # every state-changing opcode, with its address
+        self.wel_sticks_after = None                   # fault: after this opcode WEL is set and cannot be cleared
+        self.wel_stuck = False
+        self.nonvolatile_writes = 0
+        self.busy = 0                                  # status polls until the last erase or program is done
+        self.busy_polls = {0x20: BUSY_POLLS, 0x02: BUSY_POLLS}
+        self.log = []                                  # every opcode that is not READ_ONLY, with its address
 
     def power_cycle(self):
         self.volatile = list(self.nonvolatile)
@@ -66,14 +88,16 @@ class Flash:
     def is_protected(self, addr):
         """BP2..BP0 with TB = SEC = 0: the top 64 KiB << (BP - 1). CMP inverts the choice."""
         bp = self.volatile[0] >> 2 & 7
-        size = min(0x10000 << (bp - 1), FLASH_SIZE) if bp else 0
-        in_top = addr >= FLASH_SIZE - size
+        size = min(0x10000 << (bp - 1), self.size) if bp else 0
+        in_top = addr >= self.size - size
         return in_top != bool(self.volatile[1] & 0x40)
 
     def answer(self, opcode):
         """Bytes the flash returns after an opcode."""
+        if self.busy and opcode not in READ_STATUS:
+            return b''
         if opcode == 0x9F:
-            return JEDEC
+            return self.jedec
         if opcode == 0x05:
             status = self.volatile[0] & ~(WIP | WEL) | (WIP if self.busy else 0) | (WEL if self.wel else 0)
             self.busy = max(0, self.busy - 1)
@@ -83,20 +107,34 @@ class Flash:
     def execute(self, sent):
         """Carry out a finished command (opcode and everything sent after it)."""
         opcode, body = sent[0], sent[1:]
+        if opcode not in READ_ONLY:
+            self.log.append((opcode, int.from_bytes(body[:3], 'big') if opcode in (0x20, 0x02) else None))
+        if self.busy:
+            return                                     # erase or program is running: only status reads work
         if opcode == 0x06:
             self.wel = True
+        elif opcode == 0x04:
+            self._clear_wel()
         elif opcode == 0x50:
             self.volatile_enable = True
         elif opcode == 0x01:
-            if self.volatile_enable or self.wel:
-                self.volatile[:] = body[:2]
-                if not self.volatile_enable:
-                    self.nonvolatile[:] = body[:2]
-            self.volatile_enable = False
+            self._write_status(body[:2])
         elif opcode in (0x20, 0x02):
             self._modify(opcode, int.from_bytes(body[:3], 'big'), body[3:])
-        if opcode in (0x01, 0x06, 0x50, 0x20, 0x02):
-            self.log.append((opcode, int.from_bytes(body[:3], 'big') if opcode in (0x20, 0x02) else None))
+        if opcode == self.wel_sticks_after:
+            self.wel = self.wel_stuck = True
+
+    def _clear_wel(self):
+        self.wel = self.wel_stuck
+
+    def _write_status(self, registers):
+        if self.wel or self.volatile_enable:
+            self.volatile[:] = registers
+        if self.wel:
+            self.nonvolatile[:] = registers
+            self.nonvolatile_writes += 1
+        self.volatile_enable = False
+        self._clear_wel()
 
     def _modify(self, opcode, addr, data):
         if not self.wel or self.is_protected(addr):
@@ -110,13 +148,14 @@ class Flash:
                 page[(addr & ~0xFF) | (addr + i & 0xFF)] = value
             for position, value in page.items():
                 self.data[position] &= value           # programming can only clear bits
-        self.wel, self.busy = False, BUSY_POLLS
+        self.busy = self.busy_polls[opcode]
+        self._clear_wel()
 
 
 class Chip:
     """ATJ2157 RAM, SPI controller and the ROM functions used by payload/spi_rom.h."""
 
-    def __init__(self, flash):
+    def __init__(self, flash, rom=ROM):
         self.flash = flash                             # None = no SPI NOR on the board (like the RUIZU X02 unit)
         self.bank = 0
         self.regs = {CTL: 0, STAT: 0x10, LEN: 0}
@@ -124,6 +163,7 @@ class Chip:
         self.uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
         self.uc.ctl_set_cpu_model(UC_CPU_ARM_CORTEX_M4)
         self.uc.mem_map(0, 0x10000)
+        self.uc.mem_write(0, rom)
         self.uc.mem_map(RAM_BASE, RAM_SIZE)
         self.uc.mmio_map(SPI_BASE, 0x1000, self._reg_read, None, self._reg_write, None)
         self.rom = {0x1AB4: self._rom_init, 0x383C: self._rom_pinmux, 0x31AC: self._rom_read_id,
@@ -212,73 +252,146 @@ class Chip:
 
     def _rom_read_sector(self, addr, size, buffer):
         self._finish_command()
-        start = addr % FLASH_SIZE                      # the 4 MiB chip ignores higher address bits
-        data = bytes(self.flash.data[start:start + size]) if self._present() else b'\xff' * size
+        data = b'\xff' * size
+        if self._present() and not self.flash.busy:
+            start = addr % self.flash.size             # the flash ignores higher address bits
+            data = bytes(self.flash.data[start:start + size])
         if self.read_ram(CFG_DESCRAMBLE, 1) != b'\0':
             data = spi_scrambler.transform(data, decode=True)
         self.write_ram(buffer, data)
         return 0
 
 
+class Player:
+    """What actions_dump sees on USB: the mode, whether adfus runs, and the faults to rehearse."""
+
+    def __init__(self, chip, mode='adfu', adfus=True, chip_id=ATJ2157, uses=None):
+        self.chip, self.mode, self.adfus, self.chip_id = chip, mode, adfus, chip_id
+        self.uses = dict(uses or {})                   # how many times every command was used
+
+    def _planned(self, variable, command):
+        """The rest of the fault description if this use of the command has the fault, else None. See the docstring."""
+        name, number, *rest = os.environ.get(variable, '').split(':') + ['']
+        return rest if name == command and (not number or int(number) == self.uses[command]) else None
+
+    def command(self, words, usb_id=ADFU_ID):
+        """Run one command from the front of the list `words` and remove it."""
+        if usb_id != (NORMAL_ID if self.mode == 'normal' else ADFU_ID):
+            sys.exit('libusb_open_device failed')
+        name = words.pop(0)
+        self.uses[name] = self.uses.get(name, 0) + 1
+        if self._planned('SIM_FAIL', name) is not None:
+            sys.exit('simulated USB failure in %s' % name)
+        if self._planned('SIM_SILENT', name) is not None:
+            print('unexpected status', file=sys.stderr)
+            words.clear()
+            return
+        function = getattr(self, '_' + name, None) if name in COMMANDS else None
+        if function is None:
+            sys.exit('player_sim: unknown command %s' % name)
+        if name in NEEDS_ADFUS and not self.adfus:
+            sys.exit('unexpected status: adfus does not run')
+        function(*(words.pop(0) for _ in range(COMMANDS[name])))
+
+    def _chip(self, _number):
+        pass
+
+    def _adfu_reboot(self):
+        self.mode, self.adfus = 'adfu', False
+        if self.chip.flash:
+            self.chip.flash.wel = True                 # the tested player reads SR1 = 0x0A after ADFU entry
+
+    def _adfu_info(self):
+        answer = b'\0CADFUD' + self.chip_id.to_bytes(2, 'big') + b'A' + bytes(8)
+        print('result (18):', *(answer[o:o + 16].hex(' ') for o in (0, 16)), sep='\n', file=sys.stderr)
+
+    def _simple_switch(self, _addr, path):
+        Path(path).read_bytes()
+        self.adfus = True
+
+    def _write_mem(self, addr, offset, size, path):    # size 0 = the rest of the file
+        data = Path(path).read_bytes()[int(offset, 0):]
+        self.chip.write_ram(int(addr, 0), data[:int(size, 0) or None])
+
+    def _exec_ret(self, _addr, _arg):
+        self.chip.run()
+
+    def _simple_exec(self, _addr, path, _arg):
+        print('result:', self.chip.run(Path(path).read_bytes()).hex(' ', 4))
+
+    def _read_mem2(self, addr, size, path):
+        data = bytearray(self.chip.read_ram(int(addr, 0), int(size, 0)))
+        flip = self._planned('SIM_FLIP', 'read_mem2')
+        if flip is not None:
+            values = [int(text, 0) for text in flip if text]
+            offset, mask = values + [len(data) // 2, 1][len(values):]
+            data[offset] ^= mask
+        if self._planned('SIM_SHORT', 'read_mem2') is not None:
+            del data[len(data) // 2:]
+        Path(path).write_bytes(data)
+        self.chip.write_ram(CODE, b'\0' * 64)          # the real one puts its copy stub over the payload
+
+
+# command -> number of its arguments
+COMMANDS = {'chip': 1, 'adfu_reboot': 0, 'adfu_info': 0, 'simple_switch': 2, 'write_mem': 4, 'exec_ret': 2,
+            'simple_exec': 3, 'read_mem2': 3}
+NEEDS_ADFUS = {'exec_ret', 'simple_exec', 'read_mem2'}
+FLASH_STATE = ('nonvolatile', 'volatile', 'wel', 'nonvolatile_writes')
+
+
 def load(folder):
     state = json.loads((folder / 'state.json').read_text())
-    flash = Flash((folder / 'flash.bin').read_bytes())
-    flash.nonvolatile, flash.volatile, flash.wel = state['nonvolatile'], state['volatile'], state['wel']
-    chip = Chip(flash)
+    flash = None
+    if state['spi_nor']:
+        flash = Flash((folder / 'flash.bin').read_bytes())
+        for name in FLASH_STATE:
+            setattr(flash, name, state[name])
+    chip = Chip(flash, (folder / 'rom.bin').read_bytes())
     chip.write_ram(RAM_BASE, (folder / 'ram.bin').read_bytes())
-    return chip
+    return Player(chip, state['mode'], state['adfus'], state['chip_id'], state['uses'])
 
 
-def save(folder, chip):
+def save(folder, player):
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / 'flash.bin').write_bytes(chip.flash.data)
+    chip = player.chip
+    state = {'mode': player.mode, 'adfus': player.adfus, 'chip_id': player.chip_id, 'uses': player.uses,
+             'spi_nor': chip.flash is not None}
+    (folder / 'rom.bin').write_bytes(chip.uc.mem_read(0, 0x10000))
     (folder / 'ram.bin').write_bytes(chip.read_ram(RAM_BASE, RAM_SIZE))
-    (folder / 'state.json').write_text(json.dumps(
-        {'nonvolatile': chip.flash.nonvolatile, 'volatile': chip.flash.volatile, 'wel': chip.flash.wel}))
+    if chip.flash:
+        state.update({name: getattr(chip.flash, name) for name in FLASH_STATE})
+        (folder / 'flash.bin').write_bytes(chip.flash.data)
+    (folder / 'state.json').write_text(json.dumps(state))
     with open(folder / 'commands.log', 'a', encoding='ascii') as log:
-        for opcode, addr in chip.flash.log:
+        for opcode, addr in chip.flash.log if chip.flash else ():
             log.write('%02x %s\n' % (opcode, '-' if addr is None else '%#x' % addr))
 
 
-def run_commands(chip, words, fail=None):
-    """The subset of the actions_dump command line that payload/host/*.sh uses."""
-    words = list(words)
-    while words:
-        command = words.pop(0)
-        if command == fail:
-            sys.exit('simulated USB failure in %s' % command)
-        if command == 'simple_switch':                 # <addr> <file>: starting adfus changes nothing here
-            del words[:2]
-        elif command == 'write_mem':                   # <addr> <file offset> <size, 0 = all> <file>
-            addr, offset, size, path = (words.pop(0) for _ in range(4))
-            data = Path(path).read_bytes()[int(offset, 0):]
-            chip.write_ram(int(addr, 0), data[:int(size, 0) or None])
-        elif command == 'exec_ret':                    # <addr> <arg>
-            del words[:2]
-            chip.run()
-        elif command == 'simple_exec':                 # <addr> <file> <arg>
-            _, path, _ = (words.pop(0) for _ in range(3))
-            print('result:', chip.run(Path(path).read_bytes()).hex(' ', 4))
-        elif command == 'read_mem2':                   # <addr> <size> <file>
-            addr, size, path = (words.pop(0) for _ in range(3))
-            Path(path).write_bytes(chip.read_ram(int(addr, 0), int(size, 0)))
-            chip.write_ram(CODE, b'\0' * 64)           # the real one puts its copy stub over the payload
-        else:
-            sys.exit('player_sim: unknown command %s' % command)
+def create(folder, image, mode='adfu'):
+    flash = Flash(image)
+    flash.wel = mode == 'adfu'                         # see _adfu_reboot
+    save(folder, Player(Chip(flash), mode, adfus=mode == 'adfu'))
 
 
 def main(argv=None):
-    argv = sys.argv[1:] if argv is None else argv
+    words = list(sys.argv[1:] if argv is None else argv)
     folder = Path(os.environ.get('SIM_DIR', 'sim_player'))
-    if len(argv) == 2 and argv[0] == 'new':
-        save(folder, Chip(Flash(Path(argv[1]).read_bytes())))
+    if words[:1] == ['new'] and (len(words) == 2 or words[2:] == ['normal']):
+        create(folder, Path(words[1]).read_bytes(), *words[2:])
         return 0
-    if argv[:2] != ['chip', '2157']:
+    options = {'--id': ADFU_ID, '--wait': '0'}
+    while words and words[0] in options:
+        options[words[0]] = words[1]
+        del words[:2]
+    if not words or words[0] not in COMMANDS:
         print(__doc__)
-        return 0 if argv[:1] in (['-h'], ['--help']) else 2
-    chip = load(folder)
-    run_commands(chip, argv[2:], os.environ.get('SIM_FAIL'))
-    save(folder, chip)
+        return 0 if words[:1] in (['-h'], ['--help']) else 2
+    player = load(folder)
+    try:
+        while words:
+            player.command(words, options['--id'])
+    finally:
+        save(folder, player)                           # also after a simulated failure, like a real player
     return 0
 
 

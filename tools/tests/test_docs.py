@@ -71,6 +71,11 @@ def test_changelog_starts_with_the_package_version(page):
     assert newest == version
 
 
+def test_check_player_reports_the_package_version():
+    version = re.search(r'^TOOLKIT_VERSION=(.+)$', (ROOT / 'payload/host/lib.sh').read_text(encoding='utf-8'), flags=re.M).group(1)
+    assert 'version = "%s"' % version in (ROOT / 'pyproject.toml').read_text(encoding='utf-8')
+
+
 @pytest.mark.parametrize('form', sorted((ROOT / '.github').rglob('*.yml')), ids=lambda p: p.name)
 def test_yaml_values_with_a_colon_are_quoted(form):
     """An unquoted ': ' inside a value breaks the file, and GitHub then ignores it without a word."""

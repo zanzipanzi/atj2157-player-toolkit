@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="120" viewBox="0 0 880 120" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" role="img">
+<title>Write protection</title>
+<text x="30" y="18" fill="#9198a1" font-size="13" text-anchor="start" font-weight="normal">SR1 = 0x08, SR2 = 0x40</text>
+<line x1="30" y1="36" x2="30" y2="92" stroke="#3d444d" stroke-width="1"/>
+<text x="30" y="110" fill="#9198a1" font-size="12" text-anchor="middle" font-weight="normal">0 MiB</text>
+<line x1="232.5" y1="36" x2="232.5" y2="92" stroke="#3d444d" stroke-width="1"/>
+<text x="232.5" y="110" fill="#9198a1" font-size="12" text-anchor="middle" font-weight="normal">1 MiB</text>
+<line x1="435" y1="36" x2="435" y2="92" stroke="#3d444d" stroke-width="1"/>
+<text x="435" y="110" fill="#9198a1" font-size="12" text-anchor="middle" font-weight="normal">2 MiB</text>
+<line x1="637.5" y1="36" x2="637.5" y2="92" stroke="#3d444d" stroke-width="1"/>
+<text x="637.5" y="110" fill="#9198a1" font-size="12" text-anchor="middle" font-weight="normal">3 MiB</text>
+<line x1="840" y1="36" x2="840" y2="92" stroke="#3d444d" stroke-width="1"/>
+<text x="840" y="110" fill="#9198a1" font-size="12" text-anchor="middle" font-weight="normal">4 MiB</text>
+<rect x="30" y="48" width="782.69" height="28" fill="#338ced" rx="2"/>
+<rect x="814.69" y="48" width="25.31" height="28" fill="#e76624" rx="2"/>
+<text x="422.34" y="67" fill="#0d1117" font-size="15" text-anchor="middle" font-weight="bold">1</text>
+<text x="827.34" y="67" fill="#0d1117" font-size="15" text-anchor="middle" font-weight="bold">2</text>
+<text x="840" y="30" fill="#e6edf3" font-size="12" text-anchor="end" font-weight="normal">128 KiB</text>
+</svg>
