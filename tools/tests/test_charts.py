@@ -119,3 +119,9 @@ def test_entropy():
 def test_conflicts_counts_samples_that_differ_from_the_first_one():
     samples = [(b'a', 1), (b'a', 1), (b'a', 2), (b'b', 7), (b'a', 1)]
     assert measure.conflicts(samples) == (1, 2, 5)
+
+
+def test_histogram_refuses_a_width_without_a_column(monkeypatch):
+    monkeypatch.setattr(make_charts, 'read_csv', lambda name: [['U+0416', '14', '15']])
+    with pytest.raises(ValueError, match='5..14'):
+        make_charts.width_hist(make_charts.THEMES['light'])

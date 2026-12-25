@@ -208,6 +208,8 @@ def glyph_widths(t):
 def width_hist(t):
     left, base, step, scale = 40, 220, 56, 2.6
     rows = read_csv('glyph_widths.csv')
+    if not all(5 <= int(width) < 15 for row in rows for width in row[1:]):
+        raise ValueError('glyph_widths.csv has a width outside 5..14 px, the histogram has no column for it')
     shapes = [*legend(left, 20, [(1, 'neutral'), (2, 'blue')], t), line(left, base, left + 10 * step, base, t['grid'])]
     for i, px in enumerate(range(5, 15)):
         shapes.append(text(left + step * (i + 0.5), base + 18, '%d px' % px, t['muted'], 12, 'middle'))

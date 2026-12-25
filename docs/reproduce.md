@@ -99,7 +99,7 @@ VERDICT:                  suitable
 |---|---|---|
 | suitable | 0 | ATJ2157, the known boot ROM, SPI NOR and two equal reads |
 | not suitable | 3 | another chip, another boot ROM or no SPI NOR, as in player 2. The script stops there and loads nothing more |
-| not determined | 4 | a lost USB answer, two reads that differ, a mounted disk, more than one player or no `yes`. The report gives the reason |
+| not determined | 4 | a lost USB answer, two reads that differ, a flash that reads as one repeated byte, a disk that is mounted or not visible, more than one player or no `yes`. The report gives the reason |
 
 - No fingerprint is a finding, not a fault: this unit has other scrambler constants, or no blocks of zeros. Read the flash with `F68=1` too
   (experiment 2) and compare it with the model (experiment 3).
@@ -245,7 +245,9 @@ them on a real player yet. Please [report the result](https://github.com/zanzipa
 | You see | Meaning | Do |
 |---|---|---|
 | `not determined` | the check of a new player stopped before a result | read `reason` in `report.txt` and `host.log` in the same folder, then run it again |
-| `err=7` | the flash kept WEL set, the program changed nothing | unplug, enter ADFU again, repeat |
+| `err=0x7` | the flash kept WEL set or was still busy, the program changed nothing | unplug, enter ADFU again, repeat |
+| `err=0x3` or `err=0x4` | the flash did not finish an erase or a write in time, the sector is damaged | do not power off, run the rollback |
+| `the write protection is still off` | the write ended, but the protection did not come back | finish the write or the rollback first, then restart the player |
 | `unexpected status` | an earlier command failed and its answer is still queued | unplug, enter ADFU again, start from `simple_switch` |
 | `ABORT: ... see host.log` | a USB command failed, the script stopped at once | read `host.log`; before the first `REAL WRITE` nothing was written |
 | `erase_loops=0` with `err=0` | the sector is write protected, nothing was written | check the address and the status registers |

@@ -35,6 +35,8 @@ The dash, the ellipsis and `№` are narrow too.
 ### Fixed
 
 - The RAM map showed the second boot record too small. It takes 28 KiB from `0x10E900`.
+- After an erase or a write that takes too long, `spiwrite.c` stops at once and waits for the flash before it restores the protection. A
+  busy flash ignored that command before. If the protection stays off, the scripts say so.
 
 ## 0.4.0 (December 2026)
 

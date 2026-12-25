@@ -24,12 +24,15 @@ cd "$(dirname "$0")"
 . ./lib.sh
 
 OUTDIR=${OUTDIR:-check_$(date +%Y%m%d_%H%M%S)}
-SYSFS=${SYSFS:-/sys}; MOUNTS=${MOUNTS:-/proc/mounts}
-USB_WAIT=${USB_WAIT:-30}               # seconds to wait for the player on USB
+SYSFS=${SYSFS:-/sys}; MOUNTS=${MOUNTS:-/proc/self/mountinfo}
+USB_WAIT=${USB_WAIT:-30}               # seconds to wait for the player on USB, and for its disks
+DISK_POLL=${DISK_POLL:-1}              # seconds between two looks at the disks
 KNOWN_ROM=e0bbf3b2a7e8154430c594dc7440925ed82b2c1b93c08232a5675b8d29a52590
+EXPECTED_ROM=${SIM_ROM_SHA256:-$KNOWN_ROM}      # only the simulator sets another one
 ZERO_BLOCK='\x91\x42\x17\xdc\x0c\x9f\x1c\x09'   # the first bytes of 512 scrambled zeros on player 1
 
-need spiid.bin spistat.bin spiread.bin adfus.bin dump_spi.sh
+need spiid.bin spistat.bin spiread.bin adfus.bin dump_spi.sh "$DUMP"
+[ -x "$DUMP" ] || die "$DUMP is not a program, build it first"
 [ ! -e "$OUTDIR" ] || die "$OUTDIR already exists, choose another OUTDIR"
 mkdir -p "$OUTDIR"
 REPORT=$OUTDIR/report.txt
@@ -38,28 +41,45 @@ export LOG=$OUTDIR/host.log
 record(){ printf '%-25s %s\n' "$1:" "$2" | tee -a "$REPORT"; }
 
 finish(){ # EXIT_CODE VERDICT REASON
+  local note=
+  [ "$EXPECTED_ROM" = "$KNOWN_ROM" ] || note=" (simulated player, this says nothing about a real one)"
   echo
   record VERDICT "$2"
-  record reason "$3"
+  record reason "$3$note"
   echo "report: $REPORT"
   if [ "${IN_ADFU:-0}" = 1 ]; then
     echo "The player stays in service mode. To leave it: unplug the cable, move the slider, press the centre button."
   fi
+  FINISHED=1
   exit "$1"
 }
 suitable(){ finish 0 "suitable" "$1"; }
 not_suitable(){ finish 3 "not suitable" "$1"; }
 not_determined(){ finish 4 "not determined" "$1"; }
 
+# Every stop has a verdict, also one that no step foresaw: a full disk, a missing program, Ctrl-C.
+# shellcheck disable=SC2317  # it is called by the trap
+on_exit(){
+  local code=$?
+  if [ "${FINISHED:-0}" = 1 ]; then return; fi
+  set +e
+  finish 4 "not determined" "the check stopped unexpectedly (code $code), see the last lines and $LOG"
+}
+trap on_exit EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
+
+# Use it only as VARIABLE=$(sha FILE): there a failure stops the script, inside other words it would not.
 sha(){ sha256sum "$1" | cut -d' ' -f1; }
 
 record_tools(){
-  local f
+  local f hash
   record date "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   record toolkit "$TOOLKIT_VERSION"
   record system "$(uname -sr), bash $BASH_VERSION"
   for f in "$DUMP" adfus.bin spiid.bin spistat.bin spiread.bin check_player.sh dump_spi.sh lib.sh; do
-    record "tool $(basename "$f")" "$(sha "$f")"
+    hash=$(sha "$f")
+    record "tool $(basename "$f")" "$hash"
   done
 }
 
@@ -72,11 +92,41 @@ find_player(){
   [ ${#found[@]} -gt 0 ] || not_determined "no player on USB (vendor id 10d6)"
   [ ${#found[@]} -eq 1 ] || not_determined "more than one Actions device on USB, connect only the new player"
   DEVICE=${found[0]}
-  PRODUCT_ID=$(cat "$DEVICE/idProduct")
+  PRODUCT_ID=$(cat "$DEVICE/idProduct" 2>/dev/null) || not_determined "the player disappeared from USB"
+}
+
+# Sets DISKS. Linux finds the disks one by one after the cable is plugged in: wait until two looks show the same number.
+find_disks(){
+  local before=0 end=$((SECONDS + USB_WAIT))
+  while :; do
+    mapfile -t DISKS < <(find "$DEVICE" -type d -path '*/block/*' -prune | sort)
+    if [ ${#DISKS[@]} -gt 0 ] && [ ${#DISKS[@]} -eq "$before" ]; then return; fi
+    [ "$SECONDS" -le "$end" ] || not_determined "Linux shows no disk of the player, so nobody can tell if one is mounted"
+    before=${#DISKS[@]}
+    sleep "$DISK_POLL"
+  done
+}
+
+# refuse_if_in_use DISK: stop if the disk or one of its partitions is mounted or belongs to another device (LUKS, LVM).
+# The number (8:17) also finds a mount that is listed under another name. btrfs has numbers of its own, so look at the name too.
+refuse_if_in_use(){
+  local node name number mounts
+  mounts=$(cat "$MOUNTS" 2>/dev/null) || mounts=
+  [ -n "$mounts" ] || not_determined "cannot read the list of mounts in $MOUNTS"
+  for node in "$1" "$1"/*/; do
+    node=${node%/}; name=$(basename "$node")
+    [ "$node" = "$1" ] || [ -e "$node/partition" ] || continue
+    number=$(cat "$node/dev" 2>/dev/null) || not_determined "$name disappeared during the check"
+    if awk -v number="$number" -v name="/dev/$name" '$3 == number || $(NF - 1) == name { found = 1 }
+        END { exit !found }' <<< "$mounts"; then
+      not_determined "$name is mounted, unmount it and run the check again"
+    fi
+    [ -z "$(ls -A "$node/holders" 2>/dev/null)" ] || not_determined "$name is in use by $(ls "$node/holders")"
+  done
 }
 
 check_usb(){
-  local disks name
+  local disk size
   echo "[1] USB id and disks"
   find_player
   record "USB id" "10d6:$PRODUCT_ID"
@@ -86,13 +136,13 @@ check_usb(){
     *) not_determined "unexpected USB id 10d6:$PRODUCT_ID";;
   esac
   record "USB name" "$(cat "$DEVICE/manufacturer" "$DEVICE/product" 2>/dev/null | paste -sd' ')"
-  mapfile -t disks < <(find "$DEVICE" -type d -path '*/block/*' -prune | sort)
-  record disks "${#disks[@]}"
-  for name in "${disks[@]}"; do
-    record "disk $(basename "$name")" "$(($(cat "$name/size") * 512)) bytes"
-    if grep -qE "^/dev/$(basename "$name")[0-9p]* " "$MOUNTS"; then
-      not_determined "$(basename "$name") is mounted, unmount it and run the check again"
-    fi
+  find_disks
+  record disks "${#DISKS[@]}"
+  for disk in "${DISKS[@]}"; do
+    size=$(cat "$disk/size" 2>/dev/null) || size=
+    [[ $size =~ ^[0-9]+$ ]] || not_determined "$(basename "$disk") disappeared during the check"
+    record "disk $(basename "$disk")" "$((size * 512)) bytes"
+    refuse_if_in_use "$disk"
   done
 }
 
@@ -123,14 +173,15 @@ confirm_programs(){
 }
 
 check_rom(){
-  local expected=${SIM_ROM_SHA256:-$KNOWN_ROM} rom=$OUTDIR/rom.bin
+  local rom=$OUTDIR/rom.bin hash
   echo "[3] boot ROM"
-  if [ "$expected" != "$KNOWN_ROM" ]; then record "expected ROM" "$expected (simulator, not a real player)"; fi
+  if [ "$EXPECTED_ROM" != "$KNOWN_ROM" ]; then record "expected ROM" "$EXPECTED_ROM (simulator, not a real player)"; fi
   chip simple_switch 0x118000 adfus.bin || not_determined "adfus did not start, see $LOG"
   chip read_mem2 0 0x10000 "$rom" || not_determined "the boot ROM was not read, see $LOG"
   [ "$(stat -c%s "$rom" 2>/dev/null)" = 65536 ] || not_determined "the boot ROM was read only in part, see $LOG"
-  record "boot ROM SHA-256" "$(sha "$rom")"
-  [ "$(sha "$rom")" = "$expected" ] \
+  hash=$(sha "$rom")
+  record "boot ROM SHA-256" "$hash"
+  [ "$hash" = "$EXPECTED_ROM" ] \
     || not_suitable "the boot ROM is different, the programs of this toolkit call fixed ROM addresses"
 }
 
@@ -170,23 +221,33 @@ read_flash_id(){
   record "flash size" "$SIZE bytes"
 }
 
+# one_byte FILE SIZE: true if every byte is the same as the next one
+one_byte(){ cmp -s -n $(($2 - 1)) <(tail -c +2 "$1") "$1"; }
+
 read_twice(){
-  local n
+  local n hash
   echo "[6] two raw reads of the whole flash"
   for n in 1 2; do
     F68=0 SIZE=$SIZE OUT=$OUTDIR/flash_raw_$n.bin ./dump_spi.sh || not_determined "raw read $n failed, see $LOG"
-    record "raw read $n SHA-256" "$(sha "$OUTDIR/flash_raw_$n.bin")"
+    hash=$(sha "$OUTDIR/flash_raw_$n.bin")
+    record "raw read $n SHA-256" "$hash"
   done
   cmp "$OUTDIR/flash_raw_1.bin" "$OUTDIR/flash_raw_2.bin" >>"$LOG" 2>&1 \
     || not_determined "the two reads differ, see $LOG"
+  if one_byte "$OUTDIR/flash_raw_1.bin" "$SIZE"; then
+    not_determined "the whole flash reads as one repeated byte: a bad connection or an erased flash"
+  fi
 }
 
 find_fingerprint(){
-  local count
+  local count code=0
   echo "[7] fingerprint of a scrambled block of zeros"
-  count=$({ LC_ALL=C grep -obUaP "$ZERO_BLOCK" "$OUTDIR/flash_raw_1.bin" || true; } \
-    | LC_ALL=C awk -F: '$1 % 512 == 0 { n++ } END { print n + 0 }')
-  if [ "$count" -gt 0 ]; then
+  count=$(LC_ALL=C grep -obUaP "$ZERO_BLOCK" "$OUTDIR/flash_raw_1.bin" \
+    | LC_ALL=C awk -F: '$1 % 512 == 0 { n++ } END { print n + 0 }') || code=$?
+  if [ "$code" -gt 1 ]; then               # grep: 0 found, 1 not found, 2 it could not search
+    record "zero block fingerprint" "not determined, the search failed with code $code"
+    record scrambler "not determined"
+  elif [ "$count" -gt 0 ]; then
     record "zero block fingerprint" "found in $count blocks"
     record scrambler "the same constants as in player 1"
   else
@@ -195,15 +256,20 @@ find_fingerprint(){
   fi
 }
 
-record_tools
-check_usb
-check_chip
-confirm_programs
-check_rom
-find_spi_nor
-read_flash_id
-read_twice
-find_fingerprint
-echo
-echo "The hardware service key is not checked here. Never write to a player without a key that you have tried yourself."
-suitable "ATJ2157 with the known boot ROM and SPI NOR, two equal raw reads"
+# One function, so that nothing after a broken step can run: bash leaves a function after an arithmetic error, but it goes on
+# with the next command of the file, even with set -e.
+main(){
+  record_tools
+  check_usb
+  check_chip
+  confirm_programs
+  check_rom
+  find_spi_nor
+  read_flash_id
+  read_twice
+  find_fingerprint
+  echo
+  echo "The hardware service key is not checked here. Never write to a player without a key that you have tried yourself."
+  suitable "ATJ2157 with the known boot ROM and SPI NOR, two equal raw reads"
+}
+main
