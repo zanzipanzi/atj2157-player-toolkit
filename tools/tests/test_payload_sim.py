@@ -7,27 +7,21 @@ import hashlib
 import json
 import os
 import random
+import shutil
 import struct
 import subprocess
-from pathlib import Path
 
 import pytest
 
-PAYLOAD = Path(__file__).resolve().parent.parent.parent / 'payload'
-NAMES = ('spiid', 'spistat', 'spiread', 'spiwrite')
-missing = [n for n in NAMES if not (PAYLOAD / (n + '.bin')).exists()]
-try:
-    import player_sim as sim
-except ImportError:
-    missing.append('unicorn')
-if missing:
-    if os.environ.get('SIM_REQUIRED') == '1':
-        raise RuntimeError('missing: %s' % missing)
-    pytest.skip('needs `make -C payload` and unicorn', allow_module_level=True)
+import simulator
+from simulator import PAYLOAD
+
+simulator.require()
 
 import fnt_add_ukr  # noqa: E402
 import fnt_patch  # noqa: E402
 import lfi_replace  # noqa: E402
+import player_sim as sim  # noqa: E402
 import rehearse  # noqa: E402
 import spi_scrambler  # noqa: E402
 
@@ -285,7 +279,10 @@ def test_rollback_fails_loudly_when_usb_fails(player):
 ])
 def test_read_only_payloads_equal_the_ones_run_on_hardware(name, sha256):
     """The bytes depend on the compiler, so compare only with the version that built the release."""
-    version = subprocess.run(['arm-none-eabi-gcc', '-dumpfullversion'], capture_output=True, text=True, check=False)
+    compiler = shutil.which('arm-none-eabi-gcc')
+    if not compiler:
+        pytest.skip('the compiler that built the payloads is not in PATH')
+    version = subprocess.run([compiler, '-dumpfullversion'], capture_output=True, text=True, check=False)
     if version.stdout.strip() != '13.2.1':
         pytest.skip('built with another compiler version')
     assert hashlib.sha256(payload(name)).hexdigest() == sha256

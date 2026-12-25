@@ -8,6 +8,7 @@
 #     can never be mistaken for success because of a file left over from an earlier run.
 # shellcheck disable=SC2034  # some constants are used only by the scripts that source this file
 
+TOOLKIT_VERSION=0.5.0
 DUMP=${DUMP:-./actions_dump}
 CODE=0x11e000; ARGS=0x120000; DATA=0x120100; SRC=0x121000
 SECTOR=4096
@@ -47,6 +48,18 @@ read_flash(){
   [ "$(stat -c%s "$4" 2>/dev/null)" = "$(($2))" ] || die "short read at $1, see $LOG"
 }
 
+# run_payload FILE BANK SIZE OUT: run a read-only payload and read SIZE bytes of its result block.
+# Returns 1 if the player gave no answer or a short one.
+run_payload(){
+  rm -f "$4"
+  write_args "$2"
+  chip write_mem $CODE 0 0 "$1" write_mem $ARGS 0 0 args.bin exec_ret $CODE 0 read_mem2 $DATA "$3" "$4" || return 1
+  [ "$(stat -c%s "$4" 2>/dev/null)" = "$3" ]
+}
+
+# word FILE N: little-endian u32 word N of a file
+word(){ od -An -v -tu4 -j $(($2 * 4)) -N 4 "$1" | tr -d ' '; }
+
 # write_sector ADDR SCRAMBLE DRY ALLOW UNPROTECT FILE: run spiwrite, status -> wstat.bin
 write_sector(){
   rm -f wstat.bin
@@ -59,7 +72,7 @@ write_sector(){
 }
 
 # status_word N: word N of wstat.bin (layout: header of spiwrite.c)
-status_word(){ od -An -v -tu4 -j $(($1 * 4)) -N 4 wstat.bin | tr -d ' '; }
+status_word(){ word wstat.bin "$1"; }
 
 show_status(){
   local w; read -r -a w <<< "$(od -An -v -tu4 -w56 wstat.bin)"

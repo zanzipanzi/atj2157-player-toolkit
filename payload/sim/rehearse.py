@@ -5,10 +5,13 @@ It creates a SYNTHETIC 4 MiB flash image with the same layout as the tested play
 NEW_M.FNT at 0xE9C00, settings above 0x3E0000) and no vendor data: the "letters" are generated boxes. Next to it
 go the host scripts, the payloads built from payload/ and an `actions_dump` that talks to player_sim.py.
 
+It also makes sim_sysfs and sim.env: with `. ./sim.env` the script check_player.sh reads the simulated USB device.
+
 usage: make -C payload && pip install unicorn
        python payload/sim/rehearse.py <new_folder>
 Then follow docs/reproduce.md from experiment 2; run the commands inside that folder, without sudo.
 """
+import hashlib
 import random
 import shutil
 import struct
@@ -104,6 +107,27 @@ def scramble(plain):
     return bytes(raw)
 
 
+def make_command(folder):
+    """An `actions_dump` that talks to the simulated player in folder/sim_player."""
+    command = folder / 'actions_dump'
+    command.write_text('#!/bin/sh\n# simulated player, see payload/sim/player_sim.py\n'
+                       'SIM_DIR="${SIM_DIR:-sim_player}" exec "%s" "%s" "$@"\n' % (sys.executable, HERE / 'player_sim.py'))
+    command.chmod(0o755)
+
+
+def make_sysfs(root, product_id='1101', disks=1, port='1-1'):
+    """The part of /sys that check_player.sh reads: one USB device and the disks behind it."""
+    device = root / 'bus/usb/devices' / port
+    device.mkdir(parents=True)
+    for name, text in (('idVendor', '10d6'), ('idProduct', product_id), ('bcdDevice', '0100'),
+                       ('manufacturer', 'SIMULATED'), ('product', 'USB disk')):
+        (device / name).write_text(text + '\n')
+    for lun in range(disks if product_id == '1101' else 0):
+        disk = device / ('%s:1.0/host0/target0:0:0/0:0:0:%d/block/simdisk%d' % (port, lun, lun))
+        disk.mkdir(parents=True)
+        (disk / 'size').write_text('7744512\n')
+
+
 def prepare(folder):
     folder.mkdir(parents=True)
     raw = scramble(make_flash(make_font()))
@@ -114,11 +138,11 @@ def prepare(folder):
     for script in (PAYLOAD / 'host').glob('*.sh'):
         shutil.copy(script, folder)
     (folder / 'adfus.bin').write_bytes(b'the simulator does not need it')
-    simulator = folder / 'actions_dump'
-    simulator.write_text('#!/bin/sh\n# simulated player, see payload/sim/player_sim.py\n'
-                         'SIM_DIR="${SIM_DIR:-sim_player}" exec "%s" "%s" "$@"\n' % (sys.executable, HERE / 'player_sim.py'))
-    simulator.chmod(0o755)
+    make_command(folder)
     subprocess.run(['./actions_dump', 'new', 'factory_raw.bin'], cwd=folder, check=True)
+    make_sysfs(folder / 'sim_sysfs')
+    rom_sha256 = hashlib.sha256((folder / 'sim_player/rom.bin').read_bytes()).hexdigest()
+    (folder / 'sim.env').write_text('export SYSFS=sim_sysfs MOUNTS=/dev/null SIM_ROM_SHA256=%s\n' % rom_sha256)
 
 
 def main():
