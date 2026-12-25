@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="294" viewBox="0 0 880 294" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" role="img">
+<title>RAM map</title>
+<line x1="140" y1="12" x2="140" y2="264" stroke="#3d444d" stroke-width="1"/>
+<text x="140" y="282" fill="#9198a1" font-size="12" text-anchor="middle" font-weight="normal">0x100000</text>
+<line x1="240" y1="12" x2="240" y2="264" stroke="#3d444d" stroke-width="1"/>
+<text x="240" y="282" fill="#9198a1" font-size="12" text-anchor="middle" font-weight="normal">0x108000</text>
+<line x1="340" y1="12" x2="340" y2="264" stroke="#3d444d" stroke-width="1"/>
+<text x="340" y="282" fill="#9198a1" font-size="12" text-anchor="middle" font-weight="normal">0x110000</text>
+<line x1="440" y1="12" x2="440" y2="264" stroke="#3d444d" stroke-width="1"/>
+<text x="440" y="282" fill="#9198a1" font-size="12" text-anchor="middle" font-weight="normal">0x118000</text>
+<line x1="540" y1="12" x2="540" y2="264" stroke="#3d444d" stroke-width="1"/>
+<text x="540" y="282" fill="#9198a1" font-size="12" text-anchor="middle" font-weight="normal">0x120000</text>
+<line x1="640" y1="12" x2="640" y2="264" stroke="#3d444d" stroke-width="1"/>
+<text x="640" y="282" fill="#9198a1" font-size="12" text-anchor="middle" font-weight="normal">0x128000</text>
+<line x1="740" y1="12" x2="740" y2="264" stroke="#3d444d" stroke-width="1"/>
+<text x="740" y="282" fill="#9198a1" font-size="12" text-anchor="middle" font-weight="normal">0x130000</text>
+<line x1="840" y1="12" x2="840" y2="264" stroke="#3d444d" stroke-width="1"/>
+<text x="840" y="282" fill="#9198a1" font-size="12" text-anchor="middle" font-weight="normal">0x138000</text>
+<text x="16" y="31" fill="#e6edf3" font-size="13" text-anchor="start" font-weight="bold">1</text>
+<text x="38" y="31" fill="#9198a1" font-size="13" text-anchor="start" font-weight="normal">0x100000</text>
+<path d="M140 18 h8.5 q4 0 4 4 v8 q0 4 -4 4 h-8.5 z" fill="#338ced"/>
+<text x="158.5" y="31" fill="#e6edf3" font-size="12" text-anchor="start" font-weight="normal">4 KiB</text>
+<text x="16" y="59" fill="#e6edf3" font-size="13" text-anchor="start" font-weight="bold">2</text>
+<text x="38" y="59" fill="#9198a1" font-size="13" text-anchor="start" font-weight="normal">0x101000</text>
+<path d="M152.5 46 h1.56 q1.56 0 1.56 1.56 v12.88 q0 1.56 -1.56 1.56 h-1.56 z" fill="#338ced"/>
+<text x="161.62" y="59" fill="#e6edf3" font-size="12" text-anchor="start" font-weight="normal">1 KiB</text>
+<text x="16" y="87" fill="#e6edf3" font-size="13" text-anchor="start" font-weight="bold">3</text>
+<text x="38" y="87" fill="#9198a1" font-size="13" text-anchor="start" font-weight="normal">0x10E900</text>
+<path d="M322.03 74 h83.5 q4 0 4 4 v8 q0 4 -4 4 h-83.5 z" fill="#338ced"/>
+<text x="415.53" y="87" fill="#e6edf3" font-size="12" text-anchor="start" font-weight="normal">28 KiB</text>
+<text x="16" y="115" fill="#e6edf3" font-size="13" text-anchor="start" font-weight="bold">4</text>
+<text x="38" y="115" fill="#9198a1" font-size="13" text-anchor="start" font-weight="normal">0x118000</text>
+<path d="M440 102 h1.54 q1.54 0 1.54 1.54 v12.91 q0 1.54 -1.54 1.54 h-1.54 z" fill="#e76624"/>
+<text x="449.09" y="115" fill="#e6edf3" font-size="12" text-anchor="start" font-weight="normal">1012 B</text>
+<text x="16" y="143" fill="#e6edf3" font-size="13" text-anchor="start" font-weight="bold">5</text>
+<text x="38" y="143" fill="#9198a1" font-size="13" text-anchor="start" font-weight="normal">0x11A000</text>
+<path d="M465 130 h21 q4 0 4 4 v8 q0 4 -4 4 h-21 z" fill="#6e7681"/>
+<text x="496" y="143" fill="#e6edf3" font-size="12" text-anchor="start" font-weight="normal">8 KiB</text>
+<text x="16" y="171" fill="#e6edf3" font-size="13" text-anchor="start" font-weight="bold">6</text>
+<text x="38" y="171" fill="#9198a1" font-size="13" text-anchor="start" font-weight="normal">0x11E000</text>
+<path d="M515 158 h1.71 q1.71 0 1.71 1.71 v12.58 q0 1.71 -1.71 1.71 h-1.71 z" fill="#e76624"/>
+<text x="524.42" y="171" fill="#e6edf3" font-size="12" text-anchor="start" font-weight="normal">1120 B</text>
+<text x="16" y="199" fill="#e6edf3" font-size="13" text-anchor="start" font-weight="bold">7</text>
+<text x="38" y="199" fill="#9198a1" font-size="13" text-anchor="start" font-weight="normal">0x120000</text>
+<path d="M540 186 h1.5 q1.5 0 1.5 1.5 v13 q0 1.5 -1.5 1.5 h-1.5 z" fill="#e76624"/>
+<text x="549" y="199" fill="#e6edf3" font-size="12" text-anchor="start" font-weight="normal">28 B</text>
+<text x="16" y="227" fill="#e6edf3" font-size="13" text-anchor="start" font-weight="bold">8</text>
+<text x="38" y="227" fill="#9198a1" font-size="13" text-anchor="start" font-weight="normal">0x120100</text>
+<path d="M540.78 214 h46 q4 0 4 4 v8 q0 4 -4 4 h-46 z" fill="#e76624"/>
+<text x="596.78" y="227" fill="#e6edf3" font-size="12" text-anchor="start" font-weight="normal">16 KiB</text>
+<text x="16" y="255" fill="#e6edf3" font-size="13" text-anchor="start" font-weight="bold">9</text>
+<text x="38" y="255" fill="#9198a1" font-size="13" text-anchor="start" font-weight="normal">0x121000</text>
+<path d="M552.5 242 h8.5 q4 0 4 4 v8 q0 4 -4 4 h-8.5 z" fill="#e76624"/>
+<text x="571" y="255" fill="#e6edf3" font-size="12" text-anchor="start" font-weight="normal">4 KiB</text>
+</svg>
