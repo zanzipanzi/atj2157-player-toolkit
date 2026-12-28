@@ -24,6 +24,7 @@ The dash, the ellipsis and `№` are narrow too.
 - `docs/charts`: scripts and data files that draw every chart of the technical notes.
 - Technical notes: where the ADFU key is checked, what starts with a damaged flash, what the font header means.
 - Two shop listings that may be the same player as player 1, not tested, in `docs/where-to-get.md`. They come from #9.
+- A picture of player 1 in the README: switched off, before the fix, with narrow Russian letters, with Ukrainian letters.
 
 ### Changed
 
