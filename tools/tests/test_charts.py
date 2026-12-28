@@ -30,7 +30,7 @@ def test_picture_is_up_to_date(name, theme):
 
 def test_no_picture_without_a_script():
     expected = {'chart_%s.%s.svg' % (name, theme) for name in make_charts.CHARTS for theme in make_charts.THEMES}
-    assert {p.name for p in IMG.iterdir()} == expected | {'social-preview.png'}
+    assert {p.name for p in IMG.iterdir()} == expected | {'social-preview.png', 'player-four-states.jpg'}
 
 
 @pytest.mark.parametrize('page', NOTES, ids=lambda p: p.name)

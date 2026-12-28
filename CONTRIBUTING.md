@@ -18,7 +18,7 @@ Issues in English, Ukrainian or Russian are all fine.
 - **Never attach or commit firmware, ROM or flash dumps, unpacked firmware files, donor fonts, photos of a device or
   anything that carries a serial number or user data.** They are the vendor's copyrighted code and identify your unit.
   The `.gitignore` blocks the usual file types; do not work around it. To describe a finding, give hashes, offsets and
-  short hex excerpts.
+  short hex excerpts. The photo of the player in the README is the only exception, added by the owner of the repository.
 - Read [SAFETY.md](SAFETY.md) before running or proposing anything that writes to flash. Do not widen the address
   whitelist in `payload/spiwrite.c` without evidence from a dump of the same firmware.
 - Mark anything you did not test on hardware as **(unverified)** in the docs.
@@ -50,6 +50,7 @@ dry run, or a leaked identifier) should go through the private form described in
   (відповідь `adfu_info`), рядок версії прошивки і результат. Невдачі так само корисні, як удачі. Можна писати англійською, українською або російською.
 - **Ніколи не додавайте й не комітьте** прошивки, дампи ПЗП чи флешки, розпаковані файли прошивки, донорські шрифти, фотографії пристрою і
   все, де є серійний номер або дані користувача. Для опису достатньо хешів, зміщень і коротких фрагментів hex.
+  Фотографія плеєра в README є єдиним винятком, її додав власник репозиторію.
 - Прочитайте [SAFETY.md](SAFETY.md) до будь-якого запису. Не розширюйте білий список у `payload/spiwrite.c` без доказів із дампа тієї самої прошивки.
 - Усе, що не перевірено на залізі, позначайте **(unverified)**.
 - Код: `pip install -r requirements.txt`, `make -C payload`, `python -m pytest tools/tests -q`. Python 3.10+, невеликі функції, без нових
@@ -65,6 +66,7 @@ dry run, or a leaked identifier) should go through the private form described in
   (ответ `adfu_info`), строку версии прошивки и результат. Неудачи так же полезны, как удачи. Можно писать на английском, украинском или русском.
 - **Никогда не прикладывайте и не коммитьте** прошивки, дампы ПЗУ или флешки, распакованные файлы прошивки, донорские шрифты, фотографии
   устройства и всё, где есть серийный номер или данные пользователя. Для описания достаточно хешей, смещений и коротких фрагментов hex.
+  Фотография плеера в README единственное исключение, её добавил владелец репозитория.
 - Прочитайте [SAFETY.md](SAFETY.md) до любой записи. Не расширяйте белый список в `payload/spiwrite.c` без доказательств из дампа той же прошивки.
 - Всё, что не проверено на железе, помечайте **(unverified)**.
 - Код: `pip install -r requirements.txt`, `make -C payload`, `python -m pytest tools/tests -q`. Python 3.10+, небольшие функции, без новых

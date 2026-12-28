@@ -9,6 +9,11 @@ no video would open.
 
 **English** | [Українська](README.uk.md) | [Русский](README.ru.md)
 
+![Four photos of the same player: switched off, Russian text before the fix, Russian text after the fix, Ukrainian text](docs/img/player-four-states.jpg)
+
+Player 1 on 7 October 2026, from left to right: the player itself; a book before the fix, 9 characters per line; a test text after the
+Russian letters were narrowed, up to 19 characters per line; a test text after `Є І Ї Ґ` were added.
+
 ## Where to read what
 
 | Question | Page |
@@ -82,7 +87,7 @@ Status: this is verified against the firmware's own header parser (emulated) and
 - No firmware, ROM dumps, flash images or unpacked firmware files: they are the vendor's copyrighted code and carry
   identifiers of one device. Dump your own player ([where to get everything](docs/where-to-get.md)).
 - No donor font. Build a free one from GNU Unifont, or see the other options in [where to get everything](docs/where-to-get.md).
-- No photos or media.
+- No media files. The picture at the top of this page is the only photo of a device.
 
 ## Install as commands (optional)
 
